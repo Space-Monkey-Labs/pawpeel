@@ -1,5 +1,5 @@
 import React from 'react'
-import { ArrowLeft, ArrowRight, Palette, Maximize2, Eye } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Palette, Maximize2, Eye, Check } from 'lucide-react'
 
 const CustomizationPanel = ({ 
   onNext, 
@@ -21,11 +21,11 @@ const CustomizationPanel = ({
     { value: 1, label: 'Thin' },
     { value: 2, label: 'Medium' },
     { value: 3, label: 'Thick' },
-    { value: 4, label: 'Extra Thick' }
+    { value: 4, label: 'Super' }
   ]
 
   const backgroundColors = [
-    { id: 'transparent', name: 'Transparent', color: null, pattern: 'checker' },
+    { id: 'transparent', name: 'None', color: null, pattern: 'checker' },
     { id: 'white', name: 'White', color: '#FFFFFF' },
     { id: 'black', name: 'Black', color: '#000000' },
     { id: 'pink', name: 'Pink', color: '#FFB3D9' },
@@ -48,58 +48,73 @@ const CustomizationPanel = ({
   return (
     <div className="space-y-8">
       <div className="text-center">
-        <h2 className="text-3xl font-bold text-gray-900 mb-2">
-          Customize Your Sticker
+        <h2 className="text-4xl font-display font-black text-slate-900 dark:text-white mb-2 uppercase tracking-tight">
+          Customize It
         </h2>
-        <p className="text-gray-600">
-          Perfect the outline, size, and background for your {selectedStyle?.name.toLowerCase()} sticker
+        <p className="text-slate-600 dark:text-slate-300 text-lg font-medium">
+          Make it perfect for your {selectedStyle?.name.toLowerCase()} sticker
         </p>
       </div>
 
       <div className="grid lg:grid-cols-2 gap-8">
         {/* Preview Section */}
         <div className="space-y-4">
-          <div className="flex items-center space-x-2 mb-4">
-            <Eye className="w-5 h-5 text-gray-600" />
-            <h3 className="text-lg font-semibold text-gray-900">Preview</h3>
+          <div className="flex items-center gap-2 mb-2">
+            <div className="w-8 h-8 bg-secondary border-2 border-black rounded-full flex items-center justify-center">
+                <Eye className="w-4 h-4 text-black" />
+            </div>
+            <h3 className="text-xl font-display font-black text-slate-900 dark:text-white uppercase">Preview</h3>
           </div>
           
           <div className="relative">
-            <div className="aspect-square bg-gray-100 rounded-2xl overflow-hidden flex items-center justify-center">
+            <div className="aspect-square bg-dots bg-slate-100 rounded-custom border-4 border-black shadow-hard overflow-hidden flex items-center justify-center p-8 relative">
+                {/* Grid overlay for transparency effect */}
+                <div className="absolute inset-0 opacity-10 pointer-events-none bg-[url('https://upload.wikimedia.org/wikipedia/commons/thumb/1/16/Checkerboard_pattern.svg/1200px-Checkerboard_pattern.svg.png')] bg-repeat bg-[length:20px_20px]"></div>
+
               {uploadedImage ? (
-                <div className="relative">
+                <div className="relative z-10 transition-all duration-300">
                   <img
                     src={uploadedImage}
                     alt="Sticker preview"
-                    className="max-w-full max-h-full object-contain"
+                    className="max-w-full max-h-full object-contain transition-all duration-300 drop-shadow-xl"
                     style={{
                       filter: selectedStyle?.id === 'line-art' ? 'grayscale(100%)' : 'none',
-                      border: customization.outlineWidth > 0 ? `${customization.outlineWidth}px solid #000` : 'none',
+                      border: customization.outlineWidth > 0 ? `${customization.outlineWidth * 2}px solid white` : 'none',
+                      outline: customization.outlineWidth > 0 ? '4px solid black' : 'none',
+                      borderRadius: customization.backgroundColor !== 'transparent' ? '1rem' : '0',
                       backgroundColor: customization.backgroundColor === 'transparent' ? 'transparent' : 
-                        backgroundColors.find(bg => bg.id === customization.backgroundColor)?.color || 'transparent'
+                        backgroundColors.find(bg => bg.id === customization.backgroundColor)?.color || 'transparent',
+                      transform: `scale(${
+                          // Minimal scaling effect for preview based on size selection
+                          customization.size === 'small' ? 0.8 :
+                          customization.size === 'medium' ? 0.9 :
+                          customization.size === 'large' ? 1.0 : 1.1
+                      })`
                     }}
                   />
                 </div>
               ) : (
-                <span className="text-gray-400">Preview will appear here</span>
+                <span className="text-gray-400 font-display font-bold text-xl uppercase">Preview</span>
               )}
             </div>
             
             <div className="mt-4 text-center">
-              <p className="text-sm text-gray-600">
-                {sizes.find(s => s.id === customization.size)?.size} • {selectedStyle?.name} style
-              </p>
+              <span className="inline-block bg-slate-900 text-white px-4 py-1 rounded-full text-sm font-bold border-2 border-black shadow-md">
+                 {sizes.find(s => s.id === customization.size)?.size} • {selectedStyle?.name} style
+              </span>
             </div>
           </div>
         </div>
 
         {/* Customization Options */}
-        <div className="space-y-6">
+        <div className="space-y-8">
           {/* Size Selection */}
           <div>
-            <div className="flex items-center space-x-2 mb-4">
-              <Maximize2 className="w-5 h-5 text-gray-600" />
-              <h3 className="text-lg font-semibold text-gray-900">Size</h3>
+            <div className="flex items-center gap-2 mb-4">
+                <div className="w-8 h-8 bg-primary border-2 border-black rounded-full flex items-center justify-center">
+                    <Maximize2 className="w-4 h-4 text-white" />
+                </div>
+              <h3 className="text-xl font-display font-black text-slate-900 dark:text-white uppercase">Size</h3>
             </div>
             <div className="grid grid-cols-2 gap-3">
               {sizes.map((size) => (
@@ -107,16 +122,23 @@ const CustomizationPanel = ({
                   key={size.id}
                   onClick={() => handleSizeChange(size)}
                   className={`
-                    p-4 rounded-lg border-2 text-left transition-all
+                    p-4 rounded-xl border-4 text-left transition-all relative overflow-hidden group
                     ${customization.size === size.id 
-                      ? 'border-paw-orange bg-orange-50' 
-                      : 'border-gray-200 hover:border-gray-300'
+                      ? 'border-black bg-white dark:bg-slate-700 shadow-hard' 
+                      : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-500 hover:border-black'
                     }
                   `}
                 >
-                  <div className="font-semibold text-gray-900">{size.name}</div>
-                  <div className="text-sm text-gray-600">{size.size}</div>
-                  <div className="text-sm font-medium text-paw-orange">{size.price}</div>
+                    {customization.size === size.id && (
+                        <div className="absolute top-0 right-0 p-1 bg-primary text-white border-bl-2 border-black rounde-bl-xl">
+                            <Check className="w-3 h-3" />
+                        </div>
+                    )}
+                  <div className="font-display font-black text-slate-900 dark:text-white text-lg">{size.name}</div>
+                  <div className="text-sm font-bold text-slate-500">{size.size}</div>
+                  <div className="absolute bottom-2 right-2 text-sm font-black bg-secondary px-2 py-0.5 rounded-md border-2 border-black text-black rotate-[-2deg] group-hover:rotate-0 transition-transform">
+                      {size.price}
+                  </div>
                 </button>
               ))}
             </div>
@@ -124,64 +146,75 @@ const CustomizationPanel = ({
 
           {/* Outline Width */}
           <div>
-            <h3 className="text-lg font-semibold text-gray-900 mb-4">Outline Width</h3>
-            <div className="space-y-2">
+            <div className="flex items-center gap-2 mb-4">
+               <h3 className="text-xl font-display font-black text-slate-900 dark:text-white uppercase">Outline Thickness</h3>
+            </div>
+            <div className="flex gap-2">
               {outlineWidths.map((outline) => (
                 <button
                   key={outline.value}
                   onClick={() => handleOutlineChange(outline.value)}
                   className={`
-                    w-full p-3 rounded-lg border text-left transition-all
+                    flex-1 h-14 rounded-lg border-4 transition-all flex items-center justify-center relative
                     ${customization.outlineWidth === outline.value 
-                      ? 'border-paw-orange bg-orange-50' 
-                      : 'border-gray-200 hover:border-gray-300'
+                      ? 'border-black bg-primary/20 shadow-hard -translate-y-1' 
+                      : 'border-slate-200 dark:border-slate-700 hover:border-black'
                     }
                   `}
+                  title={outline.label}
                 >
-                  <div className="flex items-center justify-between">
-                    <span className="font-medium">{outline.label}</span>
                     <div 
-                      className="w-8 h-1 bg-gray-800 rounded"
-                      style={{ height: `${Math.max(1, outline.value)}px` }}
+                      className={`rounded-full bg-black ${customization.outlineWidth === outline.value ? 'bg-primary' : ''}`}
+                      style={{ 
+                          width: `${Math.max(4, outline.value * 4 + 4)}px`, 
+                          height: `${Math.max(4, outline.value * 4 + 4)}px` 
+                        }}
                     />
-                  </div>
                 </button>
               ))}
+            </div>
+             <div className="text-center mt-2 font-bold text-sm text-slate-500 uppercase">
+                {outlineWidths.find(o => o.value === customization.outlineWidth)?.label}
             </div>
           </div>
 
           {/* Background Color */}
           <div>
-            <div className="flex items-center space-x-2 mb-4">
-              <Palette className="w-5 h-5 text-gray-600" />
-              <h3 className="text-lg font-semibold text-gray-900">Background</h3>
+             <div className="flex items-center gap-2 mb-4">
+                <div className="w-8 h-8 bg-kawaii border-2 border-black rounded-full flex items-center justify-center">
+                    <Palette className="w-4 h-4 text-white" />
+                </div>
+              <h3 className="text-xl font-display font-black text-slate-900 dark:text-white uppercase">Background</h3>
             </div>
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-6 gap-2">
               {backgroundColors.map((bg) => (
                 <button
                   key={bg.id}
                   onClick={() => handleBackgroundChange(bg)}
                   className={`
-                    p-3 rounded-lg border-2 transition-all
+                    aspect-square rounded-xl border-4 transition-all flex items-center justify-center relative
                     ${customization.backgroundColor === bg.id 
-                      ? 'border-paw-orange' 
-                      : 'border-gray-200 hover:border-gray-300'
+                      ? 'border-black shadow-hard scale-110 z-10' 
+                      : 'border-slate-200 dark:border-slate-700 hover:border-slate-400'
                     }
                   `}
+                  title={bg.name}
                 >
-                  <div className="flex flex-col items-center space-y-2">
-                    <div 
-                      className="w-8 h-8 rounded-full border border-gray-300"
-                      style={{
-                        backgroundColor: bg.color || '#ffffff',
-                        backgroundImage: bg.pattern === 'checker' ? 
-                          'linear-gradient(45deg, #ccc 25%, transparent 25%), linear-gradient(-45deg, #ccc 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #ccc 75%), linear-gradient(-45deg, transparent 75%, #ccc 75%)' : 'none',
-                        backgroundSize: bg.pattern === 'checker' ? '8px 8px' : 'auto',
-                        backgroundPosition: bg.pattern === 'checker' ? '0 0, 0 4px, 4px -4px, -4px 0px' : 'auto'
-                      }}
-                    />
-                    <span className="text-xs font-medium text-gray-700">{bg.name}</span>
-                  </div>
+                  <div 
+                    className="w-full h-full rounded-lg"
+                    style={{
+                      backgroundColor: bg.color || '#fff',
+                      backgroundImage: bg.pattern === 'checker' ? 
+                        'linear-gradient(45deg, #eee 25%, transparent 25%), linear-gradient(-45deg, #eee 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #eee 75%), linear-gradient(-45deg, transparent 75%, #eee 75%)' : 'none',
+                      backgroundSize: bg.pattern === 'checker' ? '8px 8px' : 'auto',
+                      backgroundPosition: bg.pattern === 'checker' ? '0 0, 0 4px, 4px -4px, -4px 0px' : 'auto'
+                    }}
+                  />
+                  {customization.backgroundColor === bg.id && (
+                      <div className="absolute inset-0 flex items-center justify-center">
+                          <Check className={`w-6 h-6 ${bg.id === 'black' ? 'text-white' : 'text-black'} stroke-[3]`} />
+                      </div>
+                  )}
                 </button>
               ))}
             </div>
@@ -189,28 +222,28 @@ const CustomizationPanel = ({
         </div>
       </div>
 
-      <div className="flex items-center justify-between pt-6 border-t">
+      <div className="flex items-center justify-between pt-8 border-t-4 border-slate-100 dark:border-slate-800">
         <button
           onClick={onBack}
-          className="btn-secondary flex items-center"
+          className="btn-secondary flex items-center gap-2"
         >
-          <ArrowLeft className="w-4 h-4 mr-2" />
-          Back to Styles
+          <ArrowLeft className="w-5 h-5" />
+          Back
         </button>
 
-        <div className="text-center">
-          <div className="text-2xl font-bold text-gray-900">
+        <div className="text-center hidden sm:block">
+          <div className="text-3xl font-display font-black text-slate-900 dark:text-white">
             {sizes.find(s => s.id === customization.size)?.price}
           </div>
-          <div className="text-sm text-gray-600">per sticker</div>
+          <div className="text-xs font-bold uppercase tracking-wider text-slate-500">per sticker</div>
         </div>
 
         <button
           onClick={onNext}
-          className="btn-primary flex items-center"
+          className="btn-primary flex items-center gap-2 px-8 py-4 text-lg"
         >
-          Continue to Checkout
-          <ArrowRight className="w-4 h-4 ml-2" />
+          Add to Cart
+          <ArrowRight className="w-5 h-5" />
         </button>
       </div>
     </div>

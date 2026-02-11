@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React from 'react';
 import { Heart, Star, Sparkles, MessageCircle, Mail, Share2, PlusCircle, Check, Droplets, Sun, Moon } from 'lucide-react';
 
 const STYLE_CARDS = [
@@ -75,26 +75,12 @@ const STEPS = [
   }
 ];
 
-const LandingPage = ({ onStart }) => {
-  const [darkMode, setDarkMode] = useState(false);
-
-  useEffect(() => {
-    if (darkMode) {
-      document.documentElement.classList.add('dark');
-    } else {
-      document.documentElement.classList.remove('dark');
-    }
-  }, [darkMode]);
-
-  const toggleDarkMode = () => {
-    setDarkMode(!darkMode);
-  };
-
+const LandingPage = ({ onStart, darkMode, toggleDarkMode }) => {
   return (
     <div className="text-slate-900 dark:text-slate-100 font-sans transition-colors duration-300 relative overflow-x-hidden min-h-screen">
       <div className="fixed inset-0 bg-grid pointer-events-none z-0"></div>
       
-      <header className="fixed top-0 w-full z-50 bg-white dark:bg-black border-b-4 border-black">
+      <header className="fixed top-0 w-full z-50 bg-white dark:bg-black border-b-4 border-black transition-colors duration-300">
         <div className="max-w-md mx-auto px-6 h-18 flex items-center justify-between py-2">
           <div className="flex items-center gap-2">
             <div className="w-10 h-10 bg-secondary rounded-xl border-4 border-black flex items-center justify-center -rotate-6">
@@ -103,7 +89,7 @@ const LandingPage = ({ onStart }) => {
             <span className="font-display text-2xl font-black tracking-tight text-primary">PawPeel</span>
           </div>
           <button 
-            className="w-10 h-10 flex items-center justify-center rounded-full border-4 border-black bg-white dark:bg-slate-800"
+            className="w-10 h-10 flex items-center justify-center rounded-full border-4 border-black bg-white dark:bg-slate-800 transition-colors"
             onClick={toggleDarkMode}
           >
             {darkMode ? (

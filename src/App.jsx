@@ -1,10 +1,10 @@
-import React, { useState, Suspense, lazy } from 'react'
+import React, { useState, Suspense, lazy, useEffect } from 'react'
 import Header from './components/Header'
 import PhotoUpload from './components/PhotoUpload'
 import StyleSelector from './components/StyleSelector'
 import CustomizationPanel from './components/CustomizationPanel'
 import CheckoutFlow from './components/CheckoutFlow'
-import { Heart, Star, Sparkles, Loader2 } from 'lucide-react'
+import { Heart, Star, Sparkles, Loader2, Check } from 'lucide-react'
 
 // Lazy load LandingPage
 const LandingPage = lazy(() => import('./components/LandingPage'))
@@ -19,12 +19,27 @@ function App() {
     size: 'medium',
     backgroundColor: 'transparent'
   })
+  
+  // Lifted Dark Mode State
+  const [darkMode, setDarkMode] = useState(false);
+
+  useEffect(() => {
+    if (darkMode) {
+      document.documentElement.classList.add('dark');
+    } else {
+      document.documentElement.classList.remove('dark');
+    }
+  }, [darkMode]);
+
+  const toggleDarkMode = () => {
+    setDarkMode(!darkMode);
+  };
 
   const steps = [
-    { id: 1, title: 'Upload Photo', component: PhotoUpload },
-    { id: 2, title: 'Choose Style', component: StyleSelector },
-    { id: 3, title: 'Customize', component: CustomizationPanel },
-    { id: 4, title: 'Checkout', component: CheckoutFlow }
+    { id: 1, title: 'Upload', component: PhotoUpload },
+    { id: 2, title: 'Style', component: StyleSelector },
+    { id: 3, title: 'Edit', component: CustomizationPanel },
+    { id: 4, title: 'Buy', component: CheckoutFlow }
   ]
 
   const handleNext = () => {
@@ -64,79 +79,75 @@ function App() {
           <Loader2 className="w-12 h-12 animate-spin text-primary" />
         </div>
       }>
-        <LandingPage onStart={() => setShowLanding(false)} />
+        <LandingPage onStart={() => setShowLanding(false)} darkMode={darkMode} toggleDarkMode={toggleDarkMode} />
       </Suspense>
     )
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-orange-50 via-pink-50 to-purple-50">
-      <Header />
+    <div className="min-h-screen bg-background-light text-slate-900 dark:text-slate-100 font-sans transition-colors duration-300 relative">
+      <div className="fixed inset-0 bg-grid pointer-events-none z-0"></div>
       
-      {/* Progress Bar */}
-      <div className="max-w-4xl mx-auto px-4 py-6">
-        <div className="flex items-center justify-between mb-8">
-          {steps.map((step, index) => (
-            <div key={step.id} className="flex items-center">
-              <div className={`
-                w-10 h-10 rounded-full flex items-center justify-center text-sm font-semibold
-                ${currentStep >= step.id 
-                  ? 'bg-gradient-to-r from-paw-orange to-paw-pink text-white' 
-                  : 'bg-gray-200 text-gray-500'
-                }
-              `}>
-                {currentStep > step.id ? (
-                  <Heart className="w-5 h-5" />
-                ) : (
-                  step.id
-                )}
-              </div>
-              <span className={`ml-2 text-sm font-medium ${
-                currentStep >= step.id ? 'text-gray-900' : 'text-gray-500'
-              }`}>
-                {step.title}
-              </span>
-              {index < steps.length - 1 && (
-                <div className={`mx-4 h-0.5 w-16 ${
-                  currentStep > step.id ? 'bg-paw-orange' : 'bg-gray-200'
-                }`} />
-              )}
-            </div>
-          ))}
+      <Header darkMode={darkMode} toggleDarkMode={toggleDarkMode} />
+      
+      {/* Main Container */}
+      <div className="max-w-4xl mx-auto px-4 py-8 relative z-10 pt-28">
+        
+        {/* Sticker-style Progress Bar */}
+        <div className="mb-10 px-4">
+          <div className="relative flex items-center justify-between">
+            {/* Connecting Line */}
+            <div className="absolute left-0 top-1/2 -translate-y-1/2 w-full h-3 bg-white border-2 border-black rounded-full z-0"></div>
+            <div 
+              className="absolute left-0 top-1/2 -translate-y-1/2 h-3 bg-primary border-y-2 border-l-2 border-black rounded-full z-0 transition-all duration-500"
+              style={{ width: `${((currentStep - 1) / (steps.length - 1)) * 100}%` }}
+            ></div>
+
+            {steps.map((step, index) => {
+              const isActive = currentStep >= step.id;
+              const isCurrent = currentStep === step.id;
+              
+              return (
+                <div key={step.id} className="relative z-10 flex flex-col items-center group cursor-default">
+                  <div 
+                    className={`
+                      w-12 h-12 rounded-full flex items-center justify-center border-4 border-black transition-all duration-300
+                      ${isActive 
+                        ? 'bg-primary text-white shadow-hard scale-110' 
+                        : 'bg-white text-gray-400'
+                      }
+                      ${isCurrent ? 'rotate-[-6deg]' : ''}
+                    `}
+                  >
+                    {currentStep > step.id ? (
+                      <Check className="w-6 h-6 stroke-[4]" />
+                    ) : (
+                      <span className="font-display font-black text-lg">{step.id}</span>
+                    )}
+                  </div>
+                  <span className={`
+                    absolute top-14 font-display font-bold text-sm uppercase tracking-wide
+                    ${isActive ? 'text-black dark:text-white' : 'text-gray-400'}
+                  `}>
+                    {step.title}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
         </div>
 
-        {/* Main Content */}
-        <div className="card p-8">
+        {/* Main Content Card */}
+        <div className="bg-white dark:bg-slate-800 rounded-custom border-4 border-black shadow-hard p-6 md:p-10 relative overflow-hidden">
+          <div className="absolute top-0 left-0 w-full h-2 bg-gradient-to-r from-primary via-secondary to-kawaii"></div>
           {getCurrentComponent()}
         </div>
 
-        {/* Features Section */}
-        {currentStep === 1 && (
-          <div className="mt-12 grid md:grid-cols-3 gap-6">
-            <div className="text-center p-6">
-              <div className="w-12 h-12 bg-gradient-to-r from-paw-orange to-paw-pink rounded-full flex items-center justify-center mx-auto mb-4">
-                <Sparkles className="w-6 h-6 text-white" />
-              </div>
-              <h3 className="font-semibold text-gray-900 mb-2">Multiple Styles</h3>
-              <p className="text-gray-600 text-sm">Choose from kawaii, toon, minimal, or line art styles</p>
-            </div>
-            <div className="text-center p-6">
-              <div className="w-12 h-12 bg-gradient-to-r from-paw-pink to-paw-purple rounded-full flex items-center justify-center mx-auto mb-4">
-                <Heart className="w-6 h-6 text-white" />
-              </div>
-              <h3 className="font-semibold text-gray-900 mb-2">Durable Vinyl</h3>
-              <p className="text-gray-600 text-sm">Weather-resistant vinyl that lasts for years</p>
-            </div>
-            <div className="text-center p-6">
-              <div className="w-12 h-12 bg-gradient-to-r from-paw-purple to-paw-blue rounded-full flex items-center justify-center mx-auto mb-4">
-                <Star className="w-6 h-6 text-white" />
-              </div>
-              <h3 className="font-semibold text-gray-900 mb-2">Fast Shipping</h3>
-              <p className="text-gray-600 text-sm">Quick turnaround and fast delivery to your door</p>
-            </div>
-          </div>
-        )}
       </div>
+      
+       {/* Background decorations */}
+       <div className="fixed top-32 right-10 w-6 h-6 rounded-full bg-secondary border-4 border-black rotate-45 pointer-events-none z-0"></div>
+      <div className="fixed bottom-10 left-10 w-8 h-8 rounded-lg bg-kawaii border-4 border-black -rotate-12 pointer-events-none z-0"></div>
     </div>
   )
 }

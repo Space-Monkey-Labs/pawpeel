@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react'
-import { Upload, Camera, Image as ImageIcon, X } from 'lucide-react'
+import { Upload, Camera, Image as ImageIcon, X, Sparkles } from 'lucide-react'
 
 const PhotoUpload = ({ onNext, uploadedImage, setUploadedImage }) => {
   const fileInputRef = useRef(null)
@@ -41,21 +41,26 @@ const PhotoUpload = ({ onNext, uploadedImage, setUploadedImage }) => {
   }
 
   return (
-    <div className="text-center">
-      <h2 className="text-3xl font-bold text-gray-900 mb-2">
-        Upload Your Pet's Photo
+    <div className="text-center relative">
+       {/* Decorations */}
+       <div className="absolute -top-6 -left-6 w-12 h-12 bg-accent border-4 border-black rounded-full flex items-center justify-center -rotate-12 shadow-hard hidden md:flex">
+          <span className="text-2xl">📸</span>
+        </div>
+        
+      <h2 className="text-4xl font-display font-black text-slate-900 dark:text-white mb-4 uppercase tracking-tight">
+        Upload Your Photo
       </h2>
-      <p className="text-gray-600 mb-8">
+      <p className="text-slate-600 dark:text-slate-300 mb-8 font-medium text-lg">
         Choose your pet's cutest moment to turn into a custom sticker
       </p>
 
       {!uploadedImage ? (
         <div
           className={`
-            relative border-2 border-dashed rounded-2xl p-12 transition-all duration-200
+            relative border-4 border-dashed rounded-custom p-12 transition-all duration-300 bg-white dark:bg-slate-800
             ${dragOver 
-              ? 'border-paw-orange bg-orange-50' 
-              : 'border-gray-300 hover:border-paw-orange hover:bg-orange-50/50'
+              ? 'border-primary bg-primary/10 scale-[1.02]' 
+              : 'border-slate-300 dark:border-slate-600 hover:border-primary hover:bg-slate-50 dark:hover:bg-slate-700/50'
             }
           `}
           onDrop={handleDrop}
@@ -63,29 +68,29 @@ const PhotoUpload = ({ onNext, uploadedImage, setUploadedImage }) => {
           onDragLeave={handleDragLeave}
         >
           <div className="space-y-6">
-            <div className="w-16 h-16 bg-gradient-to-r from-paw-orange to-paw-pink rounded-full flex items-center justify-center mx-auto">
-              <Upload className="w-8 h-8 text-white" />
+            <div className="w-20 h-20 bg-secondary border-4 border-black rounded-full flex items-center justify-center mx-auto shadow-hard rotate-3">
+              <Upload className="w-8 h-8 text-black" />
             </div>
             
             <div>
-              <h3 className="text-xl font-semibold text-gray-900 mb-2">
+              <h3 className="text-2xl font-display font-bold text-slate-900 dark:text-white mb-2">
                 Drop your photo here
               </h3>
-              <p className="text-gray-500 mb-4">
+              <p className="text-slate-500 dark:text-slate-400 mb-6 font-medium">
                 or click to browse from your device
               </p>
               
-              <div className="flex items-center justify-center space-x-4">
+              <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
                 <button
                   onClick={() => fileInputRef.current?.click()}
-                  className="btn-primary"
+                  className="btn-primary flex items-center gap-2 px-6 py-3 text-lg"
                 >
-                  <ImageIcon className="w-4 h-4 mr-2" />
+                  <ImageIcon className="w-5 h-5" />
                   Choose File
                 </button>
                 
-                <button className="btn-secondary">
-                  <Camera className="w-4 h-4 mr-2" />
+                <button className="btn-secondary flex items-center gap-2 px-6 py-3 text-lg">
+                  <Camera className="w-5 h-5" />
                   Take Photo
                 </button>
               </div>
@@ -101,33 +106,35 @@ const PhotoUpload = ({ onNext, uploadedImage, setUploadedImage }) => {
           />
         </div>
       ) : (
-        <div className="space-y-6">
-          <div className="relative inline-block">
+        <div className="space-y-8">
+          <div className="relative inline-block group">
+            <div className="absolute inset-0 bg-black translate-x-3 translate-y-3 rounded-2xl"></div>
             <img
               src={uploadedImage}
               alt="Uploaded pet"
-              className="max-w-md max-h-96 rounded-2xl shadow-lg mx-auto"
+              className="relative max-w-md max-h-96 rounded-2xl border-4 border-black object-cover bg-white"
             />
             <button
               onClick={removeImage}
-              className="absolute -top-2 -right-2 w-8 h-8 bg-red-500 text-white rounded-full flex items-center justify-center hover:bg-red-600 transition-colors"
+              className="absolute -top-4 -right-4 w-12 h-12 bg-red-500 text-white border-4 border-black rounded-full flex items-center justify-center hover:bg-red-600 transition-transform hover:scale-110 shadow-hard z-10"
             >
-              <X className="w-4 h-4" />
+              <X className="w-6 h-6 stroke-[3]" />
             </button>
           </div>
           
-          <div className="flex items-center justify-center space-x-4">
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
             <button
               onClick={() => fileInputRef.current?.click()}
-              className="btn-secondary"
+              className="btn-secondary text-lg px-6"
             >
-              Choose Different Photo
+              Choose Different
             </button>
             
             <button
               onClick={onNext}
-              className="btn-primary"
+              className="btn-primary text-lg px-8 flex items-center gap-2"
             >
+              <Sparkles className="w-5 h-5" />
               Continue to Styles
             </button>
           </div>
@@ -142,9 +149,9 @@ const PhotoUpload = ({ onNext, uploadedImage, setUploadedImage }) => {
         </div>
       )}
 
-      <div className="mt-8 text-sm text-gray-500">
-        <p>Supported formats: JPG, PNG, WEBP • Max size: 10MB</p>
-        <p className="mt-1">For best results, use high-resolution photos with good lighting</p>
+      <div className="mt-8 flex flex-wrap justify-center gap-4 text-xs font-bold uppercase tracking-wide text-slate-400">
+        <span className="bg-slate-100 dark:bg-slate-700 px-3 py-1 rounded-full">JPG, PNG, WEBP</span>
+        <span className="bg-slate-100 dark:bg-slate-700 px-3 py-1 rounded-full">Max 10MB</span>
       </div>
     </div>
   )

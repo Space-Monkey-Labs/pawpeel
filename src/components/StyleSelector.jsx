@@ -8,7 +8,10 @@ const StyleSelector = ({ onNext, onBack, uploadedImage, selectedStyle, setSelect
       name: 'Kawaii',
       description: 'Cute Japanese style with soft colors and adorable features',
       icon: Sparkles,
-      color: 'from-pink-400 to-pink-600',
+      color: 'bg-pink-100',
+      textColor: 'text-pink-600',
+      iconBg: 'bg-pink-200',
+      rot: '-rotate-1',
       preview: 'Soft, pastel colors with big expressive eyes'
     },
     {
@@ -16,7 +19,10 @@ const StyleSelector = ({ onNext, onBack, uploadedImage, selectedStyle, setSelect
       name: 'Cartoon',
       description: 'Bold cartoon style with vibrant colors and fun expressions',
       icon: Smile,
-      color: 'from-orange-400 to-red-500',
+      color: 'bg-amber-100',
+      textColor: 'text-amber-600',
+      iconBg: 'bg-amber-200',
+      rot: 'rotate-1',
       preview: 'Bright colors with exaggerated cartoon features'
     },
     {
@@ -24,7 +30,10 @@ const StyleSelector = ({ onNext, onBack, uploadedImage, selectedStyle, setSelect
       name: 'Minimal',
       description: 'Clean, simple design with essential details only',
       icon: Minus,
-      color: 'from-gray-400 to-gray-600',
+      color: 'bg-blue-100',
+      textColor: 'text-blue-600',
+      iconBg: 'bg-blue-200',
+      rot: '-rotate-1',
       preview: 'Simple lines and shapes, monochromatic palette'
     },
     {
@@ -32,7 +41,10 @@ const StyleSelector = ({ onNext, onBack, uploadedImage, selectedStyle, setSelect
       name: 'Line Art',
       description: 'Elegant line drawing style with fine details',
       icon: PenTool,
-      color: 'from-purple-400 to-indigo-500',
+      color: 'bg-slate-100',
+      textColor: 'text-slate-600',
+      iconBg: 'bg-slate-200',
+      rot: 'rotate-1',
       preview: 'Clean line work with artistic pen strokes'
     }
   ]
@@ -44,21 +56,24 @@ const StyleSelector = ({ onNext, onBack, uploadedImage, selectedStyle, setSelect
   return (
     <div className="space-y-8">
       <div className="text-center">
-        <h2 className="text-3xl font-bold text-gray-900 mb-2">
+        <h2 className="text-4xl font-display font-black text-slate-900 dark:text-white mb-2 uppercase tracking-tight">
           Choose Your Style
         </h2>
-        <p className="text-gray-600">
+        <p className="text-slate-600 dark:text-slate-300 text-lg font-medium">
           Pick the perfect artistic style for your pet sticker
         </p>
       </div>
 
       {uploadedImage && (
         <div className="flex justify-center mb-8">
-          <img
-            src={uploadedImage}
-            alt="Your pet"
-            className="w-32 h-32 object-cover rounded-full border-4 border-white shadow-lg"
-          />
+          <div className="relative">
+            <div className="absolute inset-0 bg-black rounded-full translate-x-2 translate-y-2"></div>
+            <img
+              src={uploadedImage}
+              alt="Your pet"
+              className="relative w-32 h-32 object-cover rounded-full border-4 border-black z-10"
+            />
+          </div>
         </div>
       )}
 
@@ -72,39 +87,38 @@ const StyleSelector = ({ onNext, onBack, uploadedImage, selectedStyle, setSelect
               key={style.id}
               onClick={() => handleStyleSelect(style)}
               className={`
-                relative p-6 rounded-2xl border-2 cursor-pointer transition-all duration-200
+                relative p-6 rounded-sticker border-4 cursor-pointer transition-all duration-200 group overflow-hidden
                 ${isSelected 
-                  ? 'border-paw-orange bg-orange-50 shadow-lg' 
-                  : 'border-gray-200 hover:border-gray-300 hover:shadow-md'
+                  ? `border-black ${style.color} shadow-hard scale-[1.02] z-10` 
+                  : 'border-black bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 hover:shadow-hard hover:-translate-y-1'
                 }
               `}
             >
-              <div className="space-y-4">
-                <div className="flex items-center space-x-4">
-                  <div className={`w-12 h-12 bg-gradient-to-r ${style.color} rounded-full flex items-center justify-center`}>
-                    <IconComponent className="w-6 h-6 text-white" />
-                  </div>
-                  <div>
-                    <h3 className="text-xl font-semibold text-gray-900">{style.name}</h3>
-                    <p className="text-sm text-gray-500">{style.preview}</p>
-                  </div>
-                </div>
-                
-                <p className="text-gray-600">{style.description}</p>
-                
-                {/* Preview placeholder */}
-                <div className="h-32 bg-gray-100 rounded-lg flex items-center justify-center">
-                  <span className="text-gray-400 text-sm">Style preview</span>
-                </div>
-              </div>
-              
               {isSelected && (
-                <div className="absolute top-4 right-4">
-                  <div className="w-6 h-6 bg-paw-orange rounded-full flex items-center justify-center">
-                    <div className="w-2 h-2 bg-white rounded-full"></div>
+                 <div className="absolute top-4 right-4 animate-bounce">
+                  <div className="w-8 h-8 bg-black text-white rounded-full flex items-center justify-center border-2 border-white shadow-md">
+                    <div className="w-3 h-3 bg-white rounded-full"></div>
                   </div>
                 </div>
               )}
+              
+              <div className="space-y-4 relative z-10">
+                <div className="flex items-center space-x-4">
+                  <div className={`w-14 h-14 ${isSelected ? 'bg-white' : style.iconBg} border-4 border-black rounded-xl flex items-center justify-center -rotate-3 transition-colors`}>
+                    <IconComponent className={`w-7 h-7 text-black`} />
+                  </div>
+                  <div>
+                    <h3 className="text-2xl font-display font-black text-slate-900 dark:text-white uppercase tracking-tight">{style.name}</h3>
+                  </div>
+                </div>
+                
+                <p className="text-slate-700 dark:text-slate-300 font-bold leading-tight">{style.description}</p>
+                
+                {/* Preview placeholder */}
+                <div className="h-32 rounded-xl border-4 border-black border-dashed flex items-center justify-center bg-white/50 dark:bg-black/20">
+                  <span className="text-slate-400 font-bold text-sm uppercase">Style preview</span>
+                </div>
+              </div>
             </div>
           )
         })}
@@ -113,9 +127,9 @@ const StyleSelector = ({ onNext, onBack, uploadedImage, selectedStyle, setSelect
       <div className="flex items-center justify-between pt-6">
         <button
           onClick={onBack}
-          className="btn-secondary flex items-center"
+          className="btn-secondary flex items-center gap-2"
         >
-          <ArrowLeft className="w-4 h-4 mr-2" />
+          <ArrowLeft className="w-5 h-5" />
           Back
         </button>
 
@@ -123,15 +137,15 @@ const StyleSelector = ({ onNext, onBack, uploadedImage, selectedStyle, setSelect
           onClick={onNext}
           disabled={!selectedStyle}
           className={`
-            flex items-center px-6 py-3 rounded-full font-semibold transition-all
+            flex items-center gap-2 px-8 py-4 rounded-full font-black text-lg transition-all border-4 border-black
             ${selectedStyle
-              ? 'btn-primary'
-              : 'bg-gray-200 text-gray-400 cursor-not-allowed'
+              ? 'bg-primary text-white shadow-hard hover:translate-y-[2px] hover:shadow-none'
+              : 'bg-slate-200 text-slate-400 cursor-not-allowed border-slate-300'
             }
           `}
         >
-          Continue to Customize
-          <ArrowRight className="w-4 h-4 ml-2" />
+          Customize
+          <ArrowRight className="w-5 h-5" />
         </button>
       </div>
     </div>
