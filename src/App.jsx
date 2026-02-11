@@ -1,12 +1,16 @@
-import React, { useState } from 'react'
+import React, { useState, Suspense, lazy } from 'react'
 import Header from './components/Header'
 import PhotoUpload from './components/PhotoUpload'
 import StyleSelector from './components/StyleSelector'
 import CustomizationPanel from './components/CustomizationPanel'
 import CheckoutFlow from './components/CheckoutFlow'
-import { Heart, Star, Sparkles } from 'lucide-react'
+import { Heart, Star, Sparkles, Loader2 } from 'lucide-react'
+
+// Lazy load LandingPage
+const LandingPage = lazy(() => import('./components/LandingPage'))
 
 function App() {
+  const [showLanding, setShowLanding] = useState(true)
   const [currentStep, setCurrentStep] = useState(1)
   const [uploadedImage, setUploadedImage] = useState(null)
   const [selectedStyle, setSelectedStyle] = useState(null)
@@ -51,6 +55,18 @@ function App() {
     }
 
     return <Component {...commonProps} />
+  }
+
+  if (showLanding) {
+    return (
+      <Suspense fallback={
+        <div className="min-h-screen flex items-center justify-center bg-background-light">
+          <Loader2 className="w-12 h-12 animate-spin text-primary" />
+        </div>
+      }>
+        <LandingPage onStart={() => setShowLanding(false)} />
+      </Suspense>
+    )
   }
 
   return (
