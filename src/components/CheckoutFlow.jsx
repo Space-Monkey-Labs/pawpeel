@@ -1,15 +1,35 @@
 import React, { useState } from 'react'
-import { ArrowLeft, ShoppingCart, CreditCard, Truck, Shield, Plus, Minus, Check } from 'lucide-react'
+import { ArrowLeft, ShoppingCart, CreditCard, Truck, Shield, Plus, Minus, Check, Loader2, PartyPopper } from 'lucide-react'
+import { processOrder } from '../services/mockApi'
 
-const CheckoutFlow = ({ 
-  onBack, 
-  uploadedImage, 
-  selectedStyle, 
-  customization 
+const CheckoutFlow = ({
+  onBack,
+  uploadedImage,
+  selectedStyle,
+  customization
 }) => {
   const [quantity, setQuantity] = useState(1)
   const [finish, setFinish] = useState('matte')
   const [shipping, setShipping] = useState('standard')
+  const [isProcessing, setIsProcessing] = useState(false)
+  const [orderComplete, setOrderComplete] = useState(null)
+  const [shippingDetails, setShippingDetails] = useState({
+    fullName: '',
+    address: '',
+    city: '',
+    zip: '',
+    email: ''
+  })
+
+  const handleInputChange = (e) => {
+    const { name, value } = e.target
+    setShippingDetails(prev => ({
+      ...prev,
+      [name]: value
+    }))
+  }
+
+  const isFormValid = Object.values(shippingDetails).every(val => val.trim() !== '')
 
   const sizes = [
     { id: 'small', name: 'Small', size: '2" × 2"', price: 3.99 },
@@ -41,8 +61,46 @@ const CheckoutFlow = ({
     setQuantity(newQuantity)
   }
 
-  const handleCheckout = () => {
-    alert('Checkout functionality would be implemented with a payment processor like Stripe!')
+  const handleCheckout = async () => {
+    setIsProcessing(true)
+
+    // Simulate API call
+    const result = await processOrder({
+      items: [{ size: customization.size, finish, quantity }],
+      shipping: shippingDetails,
+      total: total
+    })
+
+    setIsProcessing(false)
+    setOrderComplete(result)
+  }
+
+  if (orderComplete) {
+    return (
+      <div className="text-center py-12 space-y-6 animate-slide-up">
+        <div className="w-24 h-24 bg-green-100 dark:bg-green-900/30 rounded-full flex items-center justify-center mx-auto mb-6">
+          <PartyPopper className="w-12 h-12 text-green-600 dark:text-green-400" />
+        </div>
+        <h2 className="text-4xl font-display font-black text-slate-900 dark:text-white uppercase">
+          Order Confirmed!
+        </h2>
+        <p className="text-xl text-slate-600 dark:text-slate-300 font-medium max-w-md mx-auto">
+          Thank you for your order, {shippingDetails.fullName.split(' ')[0]}! We've sent a confirmation email to {shippingDetails.email}.
+        </p>
+        <div className="bg-slate-100 dark:bg-slate-800 p-6 rounded-xl border-dashed border-4 border-slate-300 dark:border-slate-600 inline-block mt-4">
+          <p className="text-sm font-bold text-slate-500 uppercase tracking-widest mb-1">Order Number</p>
+          <p className="text-3xl font-display font-black text-slate-900 dark:text-white">{orderComplete.orderId}</p>
+        </div>
+        <div className="pt-8">
+          <button
+            onClick={() => window.location.reload()}
+            className="btn-primary text-lg px-8 py-3"
+          >
+            Make Another Sticker
+          </button>
+        </div>
+      </div>
+    )
   }
 
   return (
@@ -61,7 +119,7 @@ const CheckoutFlow = ({
         <div className="space-y-6">
           <div>
             <h3 className="text-xl font-display font-black text-slate-900 dark:text-white uppercase mb-4">Order Summary</h3>
-            
+
             <div className="bg-white dark:bg-slate-700 rounded-sticker border-4 border-black shadow-hard p-6 space-y-4">
               <div className="flex items-center space-x-4">
                 {uploadedImage && (
@@ -76,16 +134,16 @@ const CheckoutFlow = ({
                 <div className="flex-1">
                   <h4 className="font-display font-bold text-xl text-slate-900 dark:text-white">{selectedStyle?.name} Sticker</h4>
                   <div className="flex flex-wrap gap-2 mt-2">
-                      <span className="bg-slate-100 dark:bg-slate-600 px-2 py-0.5 rounded-md text-xs font-bold uppercase tracking-wide border border-slate-300 dark:border-slate-500">
-                           {sizes.find(s => s.id === customization.size)?.size}
-                      </span>
-                      <span className="bg-slate-100 dark:bg-slate-600 px-2 py-0.5 rounded-md text-xs font-bold uppercase tracking-wide border border-slate-300 dark:border-slate-500">
-                           {finishes.find(f => f.id === finish)?.name}
-                      </span>
+                    <span className="bg-slate-100 dark:bg-slate-600 px-2 py-0.5 rounded-md text-xs font-bold uppercase tracking-wide border border-slate-300 dark:border-slate-500">
+                      {sizes.find(s => s.id === customization.size)?.size}
+                    </span>
+                    <span className="bg-slate-100 dark:bg-slate-600 px-2 py-0.5 rounded-md text-xs font-bold uppercase tracking-wide border border-slate-300 dark:border-slate-500">
+                      {finishes.find(f => f.id === finish)?.name}
+                    </span>
                   </div>
                 </div>
               </div>
-              
+
               <div className="border-t-2 border-dashed border-slate-300 dark:border-slate-600 pt-4">
                 <div className="flex justify-between text-sm font-bold text-slate-600 dark:text-slate-300 mb-1">
                   <span>Base price</span>
@@ -127,7 +185,7 @@ const CheckoutFlow = ({
                 <Plus className="w-5 h-5 font-bold" />
               </button>
               <div className="bg-secondary px-3 py-1 rounded-full border-2 border-black text-xs font-black uppercase shadow-sm rotate-2">
-                 {quantity >= 6 ? '10% OFF APPLIED!' : 'Buy 6+ Save 10%'}
+                {quantity >= 6 ? '10% OFF APPLIED!' : 'Buy 6+ Save 10%'}
               </div>
             </div>
           </div>
@@ -142,17 +200,17 @@ const CheckoutFlow = ({
                   onClick={() => setFinish(finishOption.id)}
                   className={`
                     w-full p-4 rounded-xl border-4 text-left transition-all relative
-                    ${finish === finishOption.id 
-                      ? 'border-black bg-white dark:bg-slate-700 shadow-hard z-10' 
+                    ${finish === finishOption.id
+                      ? 'border-black bg-white dark:bg-slate-700 shadow-hard z-10'
                       : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:border-black'
                     }
                   `}
                 >
                   <div className="flex justify-between items-center">
                     <div className="flex items-center gap-3">
-                         <div className={`w-6 h-6 rounded-full border-2 border-black flex items-center justify-center ${finish === finishOption.id ? 'bg-primary' : 'bg-transparent'}`}>
-                             {finish === finishOption.id && <div className="w-2 h-2 bg-white rounded-full"></div>}
-                         </div>
+                      <div className={`w-6 h-6 rounded-full border-2 border-black flex items-center justify-center ${finish === finishOption.id ? 'bg-primary' : 'bg-transparent'}`}>
+                        {finish === finishOption.id && <div className="w-2 h-2 bg-white rounded-full"></div>}
+                      </div>
                       <div>
                         <div className="font-display font-bold text-slate-900 dark:text-white">{finishOption.name}</div>
                         <div className="text-sm font-medium text-slate-500">{finishOption.description}</div>
@@ -170,7 +228,58 @@ const CheckoutFlow = ({
 
         {/* Shipping & Payment */}
         <div className="space-y-8">
-          {/* Shipping */}
+          {/* Shipping Details Form */}
+          <div>
+            <div className="flex items-center space-x-2 mb-4">
+              <h3 className="text-xl font-display font-black text-slate-900 dark:text-white uppercase">Shipping Details</h3>
+            </div>
+            <div className="space-y-4">
+              <input
+                type="text"
+                name="fullName"
+                placeholder="Full Name"
+                value={shippingDetails.fullName}
+                onChange={handleInputChange}
+                className="w-full p-4 rounded-xl border-4 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-bold focus:border-black focus:outline-none transition-colors"
+              />
+              <input
+                type="email"
+                name="email"
+                placeholder="Email Address"
+                value={shippingDetails.email}
+                onChange={handleInputChange}
+                className="w-full p-4 rounded-xl border-4 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-bold focus:border-black focus:outline-none transition-colors"
+              />
+              <input
+                type="text"
+                name="address"
+                placeholder="Street Address"
+                value={shippingDetails.address}
+                onChange={handleInputChange}
+                className="w-full p-4 rounded-xl border-4 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-bold focus:border-black focus:outline-none transition-colors"
+              />
+              <div className="grid grid-cols-2 gap-4">
+                <input
+                  type="text"
+                  name="city"
+                  placeholder="City"
+                  value={shippingDetails.city}
+                  onChange={handleInputChange}
+                  className="w-full p-4 rounded-xl border-4 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-bold focus:border-black focus:outline-none transition-colors"
+                />
+                <input
+                  type="text"
+                  name="zip"
+                  placeholder="ZIP / Postal"
+                  value={shippingDetails.zip}
+                  onChange={handleInputChange}
+                  className="w-full p-4 rounded-xl border-4 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-bold focus:border-black focus:outline-none transition-colors"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Shipping Method */}
           <div>
             <div className="flex items-center space-x-2 mb-4">
               <Truck className="w-6 h-6 text-slate-900 dark:text-white" />
@@ -183,17 +292,17 @@ const CheckoutFlow = ({
                   onClick={() => setShipping(shippingOption.id)}
                   className={`
                     w-full p-4 rounded-xl border-4 text-left transition-all relative
-                    ${shipping === shippingOption.id 
-                      ? 'border-black bg-white dark:bg-slate-700 shadow-hard z-10' 
+                    ${shipping === shippingOption.id
+                      ? 'border-black bg-white dark:bg-slate-700 shadow-hard z-10'
                       : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:border-black'
                     }
                   `}
                 >
                   <div className="flex justify-between items-center">
                     <div className="flex items-center gap-3">
-                        <div className={`w-6 h-6 rounded-full border-2 border-black flex items-center justify-center ${shipping === shippingOption.id ? 'bg-primary' : 'bg-transparent'}`}>
-                             {shipping === shippingOption.id && <div className="w-2 h-2 bg-white rounded-full"></div>}
-                         </div>
+                      <div className={`w-6 h-6 rounded-full border-2 border-black flex items-center justify-center ${shipping === shippingOption.id ? 'bg-primary' : 'bg-transparent'}`}>
+                        {shipping === shippingOption.id && <div className="w-2 h-2 bg-white rounded-full"></div>}
+                      </div>
                       <div>
                         <div className="font-display font-bold text-slate-900 dark:text-white">{shippingOption.name}</div>
                         <div className="text-sm font-medium text-slate-500">{shippingOption.time}</div>
@@ -208,7 +317,7 @@ const CheckoutFlow = ({
 
           {/* Order Total */}
           <div className="bg-secondary rounded-custom p-8 border-4 border-black shadow-hard relative overflow-hidden">
-             <div className="absolute top-0 left-0 w-full h-full bg-dots opacity-10 pointer-events-none"></div>
+            <div className="absolute top-0 left-0 w-full h-full bg-dots opacity-10 pointer-events-none"></div>
             <h3 className="text-xl font-display font-black text-slate-900 mb-4 uppercase relative z-10">Total</h3>
             <div className="space-y-2 relative z-10">
               <div className="flex justify-between font-bold text-slate-700">
@@ -228,10 +337,10 @@ const CheckoutFlow = ({
 
           {/* Trust Badges */}
           <div className="text-center">
-              <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-slate-400 bg-slate-100 dark:bg-slate-800 px-4 py-2 rounded-full">
-                  <Shield className="w-4 h-4" />
-                  <span>Secure Checkout • SSL Encrypted</span>
-              </div>
+            <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-slate-400 bg-slate-100 dark:bg-slate-800 px-4 py-2 rounded-full">
+              <Shield className="w-4 h-4" />
+              <span>Secure Checkout • SSL Encrypted</span>
+            </div>
           </div>
 
         </div>
@@ -248,10 +357,26 @@ const CheckoutFlow = ({
 
         <button
           onClick={handleCheckout}
-          className="btn-primary flex items-center text-xl px-10 py-5 shadow-[8px_8px_0_0_#000] hover:shadow-[10px_10px_0_0_#000] active:shadow-none active:translate-y-2"
+          disabled={!isFormValid || isProcessing}
+          className={`
+            btn-primary flex items-center text-xl px-10 py-5 shadow-[8px_8px_0_0_#000]
+            ${isFormValid && !isProcessing
+              ? 'hover:shadow-[10px_10px_0_0_#000] active:shadow-none active:translate-y-2'
+              : 'opacity-50 cursor-not-allowed shadow-none'
+            }
+          `}
         >
-          <CreditCard className="w-6 h-6 mr-3" />
-          Pay ${total.toFixed(2)}
+          {isProcessing ? (
+            <>
+              <Loader2 className="w-6 h-6 mr-3 animate-spin" />
+              Processing...
+            </>
+          ) : (
+            <>
+              <CreditCard className="w-6 h-6 mr-3" />
+              Pay ${total.toFixed(2)}
+            </>
+          )}
         </button>
       </div>
     </div>

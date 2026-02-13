@@ -1,7 +1,8 @@
-import React from 'react'
-import { ArrowLeft, ArrowRight, Sparkles, Smile, Minus, PenTool } from 'lucide-react'
+import React, { useState } from 'react'
+import { ArrowLeft, ArrowRight, Sparkles, Smile, Minus, PenTool, Loader2 } from 'lucide-react'
 
 const StyleSelector = ({ onNext, onBack, uploadedImage, selectedStyle, setSelectedStyle }) => {
+  const [isProcessing, setIsProcessing] = useState(false)
   const styles = [
     {
       id: 'kawaii',
@@ -53,6 +54,14 @@ const StyleSelector = ({ onNext, onBack, uploadedImage, selectedStyle, setSelect
     setSelectedStyle(style)
   }
 
+  const handleNext = () => {
+    setIsProcessing(true)
+    setTimeout(() => {
+      setIsProcessing(false)
+      onNext()
+    }, 1500)
+  }
+
   return (
     <div className="space-y-8">
       <div className="text-center">
@@ -81,27 +90,28 @@ const StyleSelector = ({ onNext, onBack, uploadedImage, selectedStyle, setSelect
         {styles.map((style) => {
           const IconComponent = style.icon
           const isSelected = selectedStyle?.id === style.id
-          
+
           return (
             <div
               key={style.id}
-              onClick={() => handleStyleSelect(style)}
+              onClick={() => !isProcessing && handleStyleSelect(style)}
               className={`
                 relative p-6 rounded-sticker border-4 cursor-pointer transition-all duration-200 group overflow-hidden
-                ${isSelected 
-                  ? `border-black ${style.color} shadow-hard scale-[1.02] z-10` 
+                ${isSelected
+                  ? `border-black ${style.color} shadow-hard scale-[1.02] z-10`
                   : 'border-black bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 hover:shadow-hard hover:-translate-y-1'
                 }
+                ${isProcessing ? 'opacity-50 cursor-not-allowed pointer-events-none' : ''}
               `}
             >
-              {isSelected && (
-                 <div className="absolute top-4 right-4 animate-bounce">
+              {isSelected && !isProcessing && (
+                <div className="absolute top-4 right-4 animate-bounce">
                   <div className="w-8 h-8 bg-black text-white rounded-full flex items-center justify-center border-2 border-white shadow-md">
                     <div className="w-3 h-3 bg-white rounded-full"></div>
                   </div>
                 </div>
               )}
-              
+
               <div className="space-y-4 relative z-10">
                 <div className="flex items-center space-x-4">
                   <div className={`w-14 h-14 ${isSelected ? 'bg-white' : style.iconBg} border-4 border-black rounded-xl flex items-center justify-center -rotate-3 transition-colors`}>
@@ -111,9 +121,9 @@ const StyleSelector = ({ onNext, onBack, uploadedImage, selectedStyle, setSelect
                     <h3 className="text-2xl font-display font-black text-slate-900 dark:text-white uppercase tracking-tight">{style.name}</h3>
                   </div>
                 </div>
-                
+
                 <p className="text-slate-700 dark:text-slate-300 font-bold leading-tight">{style.description}</p>
-                
+
                 {/* Preview placeholder */}
                 <div className="h-32 rounded-xl border-4 border-black border-dashed flex items-center justify-center bg-white/50 dark:bg-black/20">
                   <span className="text-slate-400 font-bold text-sm uppercase">Style preview</span>
@@ -127,25 +137,35 @@ const StyleSelector = ({ onNext, onBack, uploadedImage, selectedStyle, setSelect
       <div className="flex items-center justify-between pt-6">
         <button
           onClick={onBack}
-          className="btn-secondary flex items-center gap-2"
+          disabled={isProcessing}
+          className="btn-secondary flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
         >
           <ArrowLeft className="w-5 h-5" />
           Back
         </button>
 
         <button
-          onClick={onNext}
-          disabled={!selectedStyle}
+          onClick={handleNext}
+          disabled={!selectedStyle || isProcessing}
           className={`
             flex items-center gap-2 px-8 py-4 rounded-full font-black text-lg transition-all border-4 border-black
-            ${selectedStyle
+            ${selectedStyle && !isProcessing
               ? 'bg-primary text-white shadow-hard hover:translate-y-[2px] hover:shadow-none'
               : 'bg-slate-200 text-slate-400 cursor-not-allowed border-slate-300'
             }
           `}
         >
-          Customize
-          <ArrowRight className="w-5 h-5" />
+          {isProcessing ? (
+            <>
+              <Loader2 className="w-5 h-5 animate-spin" />
+              Generating...
+            </>
+          ) : (
+            <>
+              Customize
+              <ArrowRight className="w-5 h-5" />
+            </>
+          )}
         </button>
       </div>
     </div>

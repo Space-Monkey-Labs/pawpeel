@@ -5,8 +5,21 @@ const PhotoUpload = ({ onNext, uploadedImage, setUploadedImage }) => {
   const fileInputRef = useRef(null)
   const [dragOver, setDragOver] = useState(false)
 
+  const [error, setError] = useState(null)
+
   const handleFileSelect = (file) => {
-    if (file && file.type.startsWith('image/')) {
+    setError(null)
+    if (file) {
+      if (!file.type.startsWith('image/')) {
+        setError('Please upload an image file (JPG, PNG, WEBP)')
+        return
+      }
+
+      if (file.size > 10 * 1024 * 1024) { // 10MB
+        setError('File size must be less than 10MB')
+        return
+      }
+
       const reader = new FileReader()
       reader.onload = (e) => {
         setUploadedImage(e.target.result)
@@ -42,11 +55,11 @@ const PhotoUpload = ({ onNext, uploadedImage, setUploadedImage }) => {
 
   return (
     <div className="text-center relative">
-       {/* Decorations */}
-       <div className="absolute -top-6 -left-6 w-12 h-12 bg-accent border-4 border-black rounded-full flex items-center justify-center -rotate-12 shadow-hard hidden md:flex">
-          <span className="text-2xl">📸</span>
-        </div>
-        
+      {/* Decorations */}
+      <div className="absolute -top-6 -left-6 w-12 h-12 bg-accent border-4 border-black rounded-full flex items-center justify-center -rotate-12 shadow-hard hidden md:flex">
+        <span className="text-2xl">📸</span>
+      </div>
+
       <h2 className="text-4xl font-display font-black text-slate-900 dark:text-white mb-4 uppercase tracking-tight">
         Upload Your Photo
       </h2>
@@ -54,12 +67,19 @@ const PhotoUpload = ({ onNext, uploadedImage, setUploadedImage }) => {
         Choose your pet's cutest moment to turn into a custom sticker
       </p>
 
+      {error && (
+        <div className="mb-6 p-4 bg-red-50 dark:bg-red-900/20 border-l-4 border-red-500 text-red-700 dark:text-red-400 font-bold text-left mx-auto max-w-xl flex items-center gap-3 rounded-r-lg">
+          <span className="text-xl">⚠️</span>
+          {error}
+        </div>
+      )}
+
       {!uploadedImage ? (
         <div
           className={`
             relative border-4 border-dashed rounded-custom p-12 transition-all duration-300 bg-white dark:bg-slate-800
-            ${dragOver 
-              ? 'border-primary bg-primary/10 scale-[1.02]' 
+            ${dragOver
+              ? 'border-primary bg-primary/10 scale-[1.02]'
               : 'border-slate-300 dark:border-slate-600 hover:border-primary hover:bg-slate-50 dark:hover:bg-slate-700/50'
             }
           `}
@@ -71,7 +91,7 @@ const PhotoUpload = ({ onNext, uploadedImage, setUploadedImage }) => {
             <div className="w-20 h-20 bg-secondary border-4 border-black rounded-full flex items-center justify-center mx-auto shadow-hard rotate-3">
               <Upload className="w-8 h-8 text-black" />
             </div>
-            
+
             <div>
               <h3 className="text-2xl font-display font-bold text-slate-900 dark:text-white mb-2">
                 Drop your photo here
@@ -79,7 +99,7 @@ const PhotoUpload = ({ onNext, uploadedImage, setUploadedImage }) => {
               <p className="text-slate-500 dark:text-slate-400 mb-6 font-medium">
                 or click to browse from your device
               </p>
-              
+
               <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
                 <button
                   onClick={() => fileInputRef.current?.click()}
@@ -88,7 +108,7 @@ const PhotoUpload = ({ onNext, uploadedImage, setUploadedImage }) => {
                   <ImageIcon className="w-5 h-5" />
                   Choose File
                 </button>
-                
+
                 <button className="btn-secondary flex items-center gap-2 px-6 py-3 text-lg">
                   <Camera className="w-5 h-5" />
                   Take Photo
@@ -96,7 +116,7 @@ const PhotoUpload = ({ onNext, uploadedImage, setUploadedImage }) => {
               </div>
             </div>
           </div>
-          
+
           <input
             ref={fileInputRef}
             type="file"
@@ -121,7 +141,7 @@ const PhotoUpload = ({ onNext, uploadedImage, setUploadedImage }) => {
               <X className="w-6 h-6 stroke-[3]" />
             </button>
           </div>
-          
+
           <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
             <button
               onClick={() => fileInputRef.current?.click()}
@@ -129,7 +149,7 @@ const PhotoUpload = ({ onNext, uploadedImage, setUploadedImage }) => {
             >
               Choose Different
             </button>
-            
+
             <button
               onClick={onNext}
               className="btn-primary text-lg px-8 flex items-center gap-2"
@@ -138,7 +158,7 @@ const PhotoUpload = ({ onNext, uploadedImage, setUploadedImage }) => {
               Continue to Styles
             </button>
           </div>
-          
+
           <input
             ref={fileInputRef}
             type="file"

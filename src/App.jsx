@@ -17,9 +17,11 @@ function App() {
   const [customization, setCustomization] = useState({
     outlineWidth: 2,
     size: 'medium',
-    backgroundColor: 'transparent'
+    backgroundColor: 'transparent',
+    rotation: 0,
+    scale: 1
   })
-  
+
   // Lifted Dark Mode State
   const [darkMode, setDarkMode] = useState(false);
 
@@ -57,7 +59,7 @@ function App() {
   const getCurrentComponent = () => {
     const step = steps.find(s => s.id === currentStep)
     const Component = step.component
-    
+
     const commonProps = {
       onNext: handleNext,
       onBack: handleBack,
@@ -69,7 +71,11 @@ function App() {
       setCustomization
     }
 
-    return <Component {...commonProps} />
+    return (
+      <div key={currentStep} className="animate-slide-up">
+        <Component {...commonProps} />
+      </div>
+    )
   }
 
   if (showLanding) {
@@ -87,18 +93,18 @@ function App() {
   return (
     <div className="min-h-screen bg-background-light text-slate-900 dark:text-slate-100 font-sans transition-colors duration-300 relative">
       <div className="fixed inset-0 bg-grid pointer-events-none z-0"></div>
-      
+
       <Header darkMode={darkMode} toggleDarkMode={toggleDarkMode} />
-      
+
       {/* Main Container */}
       <div className="max-w-4xl mx-auto px-4 py-8 relative z-10 pt-28">
-        
+
         {/* Sticker-style Progress Bar */}
         <div className="mb-10 px-4">
           <div className="relative flex items-center justify-between">
             {/* Connecting Line */}
             <div className="absolute left-0 top-1/2 -translate-y-1/2 w-full h-3 bg-white border-2 border-black rounded-full z-0"></div>
-            <div 
+            <div
               className="absolute left-0 top-1/2 -translate-y-1/2 h-3 bg-primary border-y-2 border-l-2 border-black rounded-full z-0 transition-all duration-500"
               style={{ width: `${((currentStep - 1) / (steps.length - 1)) * 100}%` }}
             ></div>
@@ -106,14 +112,14 @@ function App() {
             {steps.map((step, index) => {
               const isActive = currentStep >= step.id;
               const isCurrent = currentStep === step.id;
-              
+
               return (
                 <div key={step.id} className="relative z-10 flex flex-col items-center group cursor-default">
-                  <div 
+                  <div
                     className={`
                       w-12 h-12 rounded-full flex items-center justify-center border-4 border-black transition-all duration-300
-                      ${isActive 
-                        ? 'bg-primary text-white shadow-hard scale-110' 
+                      ${isActive
+                        ? 'bg-primary text-white shadow-hard scale-110'
                         : 'bg-white text-gray-400'
                       }
                       ${isCurrent ? 'rotate-[-6deg]' : ''}
@@ -144,9 +150,9 @@ function App() {
         </div>
 
       </div>
-      
-       {/* Background decorations */}
-       <div className="fixed top-32 right-10 w-6 h-6 rounded-full bg-secondary border-4 border-black rotate-45 pointer-events-none z-0"></div>
+
+      {/* Background decorations */}
+      <div className="fixed top-32 right-10 w-6 h-6 rounded-full bg-secondary border-4 border-black rotate-45 pointer-events-none z-0"></div>
       <div className="fixed bottom-10 left-10 w-8 h-8 rounded-lg bg-kawaii border-4 border-black -rotate-12 pointer-events-none z-0"></div>
     </div>
   )
