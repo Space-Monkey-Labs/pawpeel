@@ -75,29 +75,36 @@ const STEPS = [
   }
 ];
 
-const LandingPage = ({ onStart, darkMode, toggleDarkMode }) => {
+const LandingPage = ({ onStart, darkMode, toggleDarkMode, onNavigate }) => {
   return (
     <div className="text-slate-900 dark:text-slate-100 font-sans transition-colors duration-300 relative overflow-x-hidden min-h-screen">
       <div className="fixed inset-0 bg-grid pointer-events-none z-0"></div>
-      
+
       <header className="fixed top-0 w-full z-50 bg-white dark:bg-black border-b-4 border-black transition-colors duration-300">
-        <div className="max-w-md mx-auto px-6 h-18 flex items-center justify-between py-2">
+        <div className="max-w-6xl mx-auto px-6 h-18 flex items-center justify-between py-2">
           <div className="flex items-center gap-2">
             <div className="w-10 h-10 bg-secondary rounded-xl border-4 border-black flex items-center justify-center -rotate-6">
               <span className="material-symbols-rounded text-2xl text-black font-display font-bold">🐾</span>
             </div>
             <span className="font-display text-2xl font-black tracking-tight text-primary">PawPeel</span>
           </div>
-          <button 
-            className="w-10 h-10 flex items-center justify-center rounded-full border-4 border-black bg-white dark:bg-slate-800 transition-colors"
-            onClick={toggleDarkMode}
-          >
-            {darkMode ? (
-              <Sun className="w-5 h-5" />
-            ) : (
-              <Moon className="w-5 h-5" />
-            )}
-          </button>
+          <div className="flex items-center gap-6">
+            <nav className="hidden md:flex items-center space-x-6">
+              <button onClick={() => onNavigate?.('howItWorks')} className="font-display font-bold text-lg text-slate-900 dark:text-slate-100 hover:text-primary transition-colors bg-transparent border-none cursor-pointer p-0">How it works</button>
+              <button onClick={() => onNavigate?.('gallery')} className="font-display font-bold text-lg text-slate-900 dark:text-slate-100 hover:text-primary transition-colors bg-transparent border-none cursor-pointer p-0">Gallery</button>
+              <button onClick={() => onNavigate?.('support')} className="font-display font-bold text-lg text-slate-900 dark:text-slate-100 hover:text-primary transition-colors bg-transparent border-none cursor-pointer p-0">Support</button>
+            </nav>
+            <button
+              className="w-10 h-10 flex items-center justify-center rounded-full border-4 border-black bg-white dark:bg-slate-800 transition-colors"
+              onClick={toggleDarkMode}
+            >
+              {darkMode ? (
+                <Sun className="w-5 h-5" />
+              ) : (
+                <Moon className="w-5 h-5" />
+              )}
+            </button>
+          </div>
         </div>
       </header>
 
@@ -131,7 +138,7 @@ const LandingPage = ({ onStart, darkMode, toggleDarkMode }) => {
             <div className="absolute -top-4 -right-2 z-10 rotate-12">
               <Star className="w-12 h-12 text-secondary fill-secondary drop-shadow-[2px_2px_0_#000]" />
             </div>
-            <button 
+            <button
               onClick={onStart}
               className="w-full bg-primary text-white font-display text-2xl py-6 rounded-sticker border-4 border-black shadow-[8px_8px_0_0_#000] active:translate-y-2 active:shadow-none transition-all flex items-center justify-center gap-3 relative overflow-hidden"
             >
@@ -161,10 +168,10 @@ const LandingPage = ({ onStart, darkMode, toggleDarkMode }) => {
             {STYLE_CARDS.map((style) => (
               <div key={style.id} className={`pop-card bg-white p-3 rounded-sticker bg-dots ${style.colorClass} ${style.rotateClass}`}>
                 <div className={`aspect-square rounded-sticker border-4 border-black ${style.bgClass} mb-4 overflow-hidden relative`}>
-                  <img 
-                    alt={`${style.name} Style`} 
-                    className="w-full h-full object-cover" 
-                    src={style.img} 
+                  <img
+                    alt={`${style.name} Style`}
+                    className="w-full h-full object-cover"
+                    src={style.img}
                     loading="lazy"
                   />
                   <div className={`absolute top-2 right-2 ${style.iconBgClass} p-2 rounded-full border-4 border-black`}>
@@ -212,9 +219,9 @@ const LandingPage = ({ onStart, darkMode, toggleDarkMode }) => {
             </p>
             <div className="flex items-center gap-4">
               <div className="w-16 h-16 border-4 border-black rounded-full overflow-hidden rotate-6 shadow-hard">
-                <img 
-                  alt="Sarah" 
-                  className="w-full h-full object-cover" 
+                <img
+                  alt="Sarah"
+                  className="w-full h-full object-cover"
                   src="https://lh3.googleusercontent.com/aida-public/AB6AXuAuekq74old1YffFVlc8TIiBHWmMoyehiibUfFv8pYT0DA1Syz4QFz_aW1bsPy8X-hh1k9D2EsbXu5M2XiZ0u8_scye2K0PxCxrmmvsCV9ZjG6n29bAmPWwbFgfsV5Ldfz4nMqiCBwGdW1IO36Jyg_Xw2KzVNCm6ox5fVsvrYCYlnBt6Pc2HLU-HylAuocabS7UggXmASJAaSogSmryxKVq-3YSe0XMW8Tj4HeVpO45apLokdkK24GvxoFtosGH8jmDJGGwsZtS8d4"
                   loading="lazy"
                 />
@@ -254,7 +261,7 @@ const LandingPage = ({ onStart, darkMode, toggleDarkMode }) => {
           <div className="absolute -top-14 left-1/2 -translate-x-1/2 bg-black text-white px-5 py-2 rounded-full text-xs font-black whitespace-nowrap border-2 border-white shadow-hard after:content-[''] after:absolute after:top-full after:left-1/2 after:-translate-x-1/2 after:border-8 after:border-transparent after:border-t-black">
             READY TO STICK? 🌈
           </div>
-          <button 
+          <button
             onClick={onStart}
             className="w-full h-18 bg-accent text-black border-4 border-black rounded-sticker shadow-[8px_8px_0_0_#000] font-display font-black text-xl flex items-center justify-center gap-3 active:translate-y-1 active:shadow-none transition-all relative overflow-hidden py-4"
           >
