@@ -1,0 +1,9 @@
+python-dotenv
+fal_client
+fastapi
+uvicorn
+rembg
+Pillow
+python-multipart
+numpy
+requests

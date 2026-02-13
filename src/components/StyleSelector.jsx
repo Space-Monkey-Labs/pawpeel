@@ -1,8 +1,11 @@
 import React, { useState } from 'react'
 import { ArrowLeft, ArrowRight, Sparkles, Smile, Minus, PenTool, Loader2 } from 'lucide-react'
+import { processImageWithProgress, dataURItoBlob } from '../services/api'
 
-const StyleSelector = ({ onNext, onBack, uploadedImage, selectedStyle, setSelectedStyle }) => {
+const StyleSelector = ({ onNext, onBack, uploadedImage, setUploadedImage, selectedStyle, setSelectedStyle }) => {
   const [isProcessing, setIsProcessing] = useState(false)
+  const [progressInfo, setProgressInfo] = useState({ message: '', progress: 0 })
+
   const styles = [
     {
       id: 'kawaii',
@@ -54,16 +57,65 @@ const StyleSelector = ({ onNext, onBack, uploadedImage, selectedStyle, setSelect
     setSelectedStyle(style)
   }
 
-  const handleNext = () => {
+  const handleNext = async () => {
     setIsProcessing(true)
-    setTimeout(() => {
-      setIsProcessing(false)
+    setProgressInfo({ message: 'Starting…', progress: 0 })
+    try {
+      const imageBlob = dataURItoBlob(uploadedImage)
+
+      const finalImageUri = await processImageWithProgress(
+        imageBlob,
+        selectedStyle?.id,
+        (event) => {
+          setProgressInfo({ message: event.message, progress: event.progress })
+        }
+      )
+
+      setUploadedImage(finalImageUri)
       onNext()
-    }, 1500)
+    } catch (error) {
+      console.error("Processing failed", error)
+      alert(`Failed to process image: ${error.message}. Is the backend running?`)
+    } finally {
+      setIsProcessing(false)
+      setProgressInfo({ message: '', progress: 0 })
+    }
   }
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-8 relative">
+      {/* ── Progress Overlay ── */}
+      {isProcessing && (
+        <div className="absolute inset-0 z-50 flex items-center justify-center rounded-sticker"
+          style={{ backdropFilter: 'blur(8px)', WebkitBackdropFilter: 'blur(8px)' }}
+        >
+          <div className="bg-white/90 dark:bg-slate-800/90 border-4 border-black rounded-sticker shadow-hard p-8 flex flex-col items-center gap-5 w-72 -rotate-1">
+            {/* Bouncing sticker icon */}
+            <div className="w-16 h-16 bg-primary rounded-full border-4 border-black flex items-center justify-center animate-bounce shadow-md">
+              <Sparkles className="w-8 h-8 text-white" />
+            </div>
+
+            {/* Step message */}
+            <p className="text-lg font-display font-black text-slate-900 dark:text-white uppercase tracking-tight text-center">
+              {progressInfo.message}
+            </p>
+
+            {/* Progress bar */}
+            <div className="w-full h-5 bg-white border-4 border-black rounded-full overflow-hidden">
+              <div
+                className="h-full bg-gradient-to-r from-primary via-secondary to-kawaii rounded-full transition-all duration-700 ease-out"
+                style={{ width: `${progressInfo.progress}%` }}
+              />
+            </div>
+
+            {/* Percentage */}
+            <span className="text-sm font-bold text-slate-500 dark:text-slate-400 tabular-nums">
+              {progressInfo.progress}%
+            </span>
+          </div>
+        </div>
+      )}
+
       <div className="text-center">
         <h2 className="text-4xl font-display font-black text-slate-900 dark:text-white mb-2 uppercase tracking-tight">
           Choose Your Style
@@ -158,7 +210,7 @@ const StyleSelector = ({ onNext, onBack, uploadedImage, selectedStyle, setSelect
           {isProcessing ? (
             <>
               <Loader2 className="w-5 h-5 animate-spin" />
-              Generating...
+              Processing…
             </>
           ) : (
             <>
@@ -173,3 +225,4 @@ const StyleSelector = ({ onNext, onBack, uploadedImage, selectedStyle, setSelect
 }
 
 export default StyleSelector
+
