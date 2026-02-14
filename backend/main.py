@@ -42,51 +42,123 @@ rembg_session = new_session("isnet-general-use")
 print("rembg model loaded.")
 
 # ---------------------------------------------------------------------------
-# Per-style generation configs — tune strength, guidance, and prompts
-# independently for each style.
+# Per-style generation configs — Identity-retaining master prompts
+# Each prompt prioritises exact coat colors, breed silhouette, ear shape,
+# and tail style from the source photo while applying the artistic style.
 # ---------------------------------------------------------------------------
 STYLE_CONFIGS = {
     "kawaii": {
         "prompt": (
-            "kawaii style sticker, cute chibi character, soft pastel color palette, "
-            "large sparkling eyes, clean vector art, die-cut sticker, thick outline, "
-            "high detail, white background"
+            "A professional, high-quality die-cut sticker design of the {pet_desc} from the provided image. "
+            "The style is Ultra-Kawaii Chibi, but must prioritize Identity-Retention. "
+            "Identity & Breed Likeness: "
+            "Color Palette: Match the exact coat colors, fur gradients, and unique patterns (spots, patches, masks, or blazes) from the source photo. "
+            "Physical Traits: Maintain the specific ear shape (floppy, erect, or folded), snout length, and tail style of the subject. "
+            "Proportions: Chibi-style oversized head and small body, but with the recognizable silhouette of the original breed. "
+            "Kawaii Aesthetic: "
+            "Eyes: Large, glossy, liquid-black 'bubbly' eyes with two distinct white circular highlights. "
+            "Face: Tiny simplified 'w' mouth, soft pastel pink blush circles on the cheeks. "
+            "Line Work: Bold, clean vector-style black outlines. Smooth, flat cel-shading with no realistic fur textures or gradients. "
+            "Manufacturing Specifications: "
+            "Isolation: Centered on a pure, solid #FFFFFF white background. "
+            "Cut-Line: A thick, continuous white offset border (contour) surrounding the entire character. "
+            "Resolution: High-contrast, 8k resolution, professional digital illustration, vibrant and cheerful mood. "
+            "No background elements, no text, and no shadows."
         ),
-        "strength": 0.85,
-        "guidance_scale": 7.5,
+        "strength": 0.82,
+        "guidance_scale": 8.5,
+        "num_inference_steps": 28,
     },
     "toon": {
         "prompt": (
-            "cartoon style sticker, vibrant saturated colors, bold black outlines, "
-            "expressive exaggerated features, clean vector art, die-cut sticker, "
-            "high detail, white background"
+            "A professional, high-quality die-cut sticker design of the {pet_desc} from the provided image. "
+            "The style is Bold Cartoon, but must prioritize Identity-Retention. "
+            "Identity & Breed Likeness: "
+            "Color Palette: Match the exact coat colors, fur gradients, and unique markings from the source photo. "
+            "Physical Traits: Maintain the specific ear shape, snout length, body proportions, and tail style of the subject. "
+            "Cartoon Aesthetic: "
+            "Eyes: Large, expressive cartoon eyes with bold white highlights and thick black outlines. "
+            "Expression: Exaggerated happy expression with a wide open smile showing tongue. "
+            "Colors: Vibrant, highly saturated colors with bold contrast. "
+            "Line Work: Thick, confident black outlines with clean fills. Dynamic pose with slight exaggeration of features. "
+            "Manufacturing Specifications: "
+            "Isolation: Centered on a pure, solid #FFFFFF white background. "
+            "Cut-Line: A thick, continuous white offset border surrounding the entire character. "
+            "Resolution: High-contrast, 8k resolution, professional digital illustration. "
+            "No background elements, no text, and no shadows."
         ),
-        "strength": 0.90,
-        "guidance_scale": 7.5,
+        "strength": 0.85,
+        "guidance_scale": 8.0,
+        "num_inference_steps": 25,
     },
     "minimal": {
         "prompt": (
-            "minimalist sticker, flat design, simple geometric shapes, limited color "
-            "palette, clean vector art, die-cut sticker, white background"
+            "A professional, high-quality die-cut sticker design of the {pet_desc} from the provided image. "
+            "The style is Modern Minimalist, but must prioritize Identity-Retention. "
+            "Identity & Breed Likeness: "
+            "Color Palette: Use a simplified version of the exact coat colors from the source photo, limited to 3-4 flat tones. "
+            "Physical Traits: Maintain the recognizable silhouette, ear shape, and overall breed proportions. "
+            "Minimalist Aesthetic: "
+            "Simple geometric shapes forming the pet's body. Clean, flat color fills with no gradients. "
+            "Minimal detail – only the essential features that identify the pet. "
+            "Subtle, thin outlines or no outlines with shape-defined edges. "
+            "Manufacturing Specifications: "
+            "Isolation: Centered on a pure, solid #FFFFFF white background. "
+            "Cut-Line: A thick, continuous white offset border surrounding the entire character. "
+            "Resolution: High-contrast, 8k resolution, professional digital illustration. "
+            "No background elements, no text, and no shadows."
         ),
-        "strength": 0.65,
-        "guidance_scale": 5.0,
+        "strength": 0.70,
+        "guidance_scale": 6.0,
+        "num_inference_steps": 22,
     },
     "line-art": {
         "prompt": (
-            "line art sticker, black and white, detailed fine linework, hand-drawn "
-            "illustration style, clean vector art, die-cut sticker, white background"
+            "A professional, high-quality die-cut sticker design of the {pet_desc} from the provided image. "
+            "The style is Elegant Line Art, but must prioritize Identity-Retention. "
+            "Identity & Breed Likeness: "
+            "Proportions: Maintain the exact breed silhouette, ear shape, snout length, and tail style. "
+            "Fur Patterns: Represent coat patterns and markings through varied line density and hatching direction. "
+            "Line Art Aesthetic: "
+            "Detailed fine linework with varied stroke weights. Hand-drawn illustration feel with artistic pen strokes. "
+            "Black ink lines on white, with optional subtle grey shading for depth. "
+            "Expressive eyes with detailed lash and brow lines. "
+            "Manufacturing Specifications: "
+            "Isolation: Centered on a pure, solid #FFFFFF white background. "
+            "Cut-Line: A thick, continuous white offset border surrounding the entire character. "
+            "Resolution: High-contrast, 8k resolution, professional digital illustration. "
+            "No background elements, no text, and no shadows."
         ),
-        "strength": 0.90,
-        "guidance_scale": 8.0,
+        "strength": 0.88,
+        "guidance_scale": 8.5,
+        "num_inference_steps": 25,
     },
 }
 
 DEFAULT_STYLE_CONFIG = {
-    "prompt": "sticker style, clean vector art, die-cut sticker, white background",
+    "prompt": (
+        "A professional, high-quality die-cut sticker design of the {pet_desc} from the provided image. "
+        "Clean vector art style. Identity-Retention: match exact coat colors and breed silhouette. "
+        "Centered on a pure solid #FFFFFF white background. Thick white offset border. "
+        "8k resolution, professional digital illustration. No background elements, no text, no shadows."
+    ),
     "strength": 0.85,
     "guidance_scale": 7.5,
+    "num_inference_steps": 20,
 }
+
+
+# ---------------------------------------------------------------------------
+# Dynamic prompt builder — injects pet-specific details into the template
+# ---------------------------------------------------------------------------
+def build_prompt(template: str, pet_type: str = "dog", breed: str = "") -> str:
+    """Replace {pet_desc} placeholder with a natural-language pet description."""
+    parts = []
+    if breed:
+        parts.append(breed.strip())
+    parts.append(pet_type.strip() if pet_type else "dog")
+    pet_desc = " ".join(parts)  # e.g. "Golden Retriever dog"
+    return template.replace("{pet_desc}", pet_desc)
 
 
 def add_sticker_outline(image: Image.Image, thickness: int = 10, color: str = "white") -> Image.Image:
@@ -136,7 +208,12 @@ def remove_background(image: Image.Image) -> Image.Image:
     )
 
 
-def generate_styled_image(image: Image.Image, style: str) -> Image.Image:
+def generate_styled_image(
+    image: Image.Image,
+    style: str,
+    pet_type: str = "dog",
+    breed: str = "",
+) -> Image.Image:
     """Generates a styled version of the image using Fal.ai.
 
     Expects an RGBA image with transparent background. The subject is
@@ -159,19 +236,23 @@ def generate_styled_image(image: Image.Image, style: str) -> Image.Image:
     img_str = base64.b64encode(buffered.getvalue()).decode("utf-8")
     data_uri = f"data:image/png;base64,{img_str}"
 
-    # Look up per-style config
+    # Look up per-style config and build final prompt
     cfg = STYLE_CONFIGS.get(style, DEFAULT_STYLE_CONFIG)
+    final_prompt = build_prompt(cfg["prompt"], pet_type, breed)
+    steps = cfg.get("num_inference_steps", 20)
 
     try:
-        print(f"Generating style '{style}' with Fal.ai (strength={cfg['strength']}, guidance={cfg['guidance_scale']})...")
+        print(f"Generating style '{style}' with Fal.ai (strength={cfg['strength']}, guidance={cfg['guidance_scale']}, steps={steps})...")
+        print(f"  Pet info: type={pet_type}, breed={breed}")
+        print(f"  Prompt (first 200 chars): {final_prompt[:200]}...")
         handler = fal_client.submit(
             "fal-ai/flux/dev/image-to-image",
             arguments={
                 "image_url": data_uri,
-                "prompt": cfg["prompt"],
+                "prompt": final_prompt,
                 "strength": cfg["strength"],
                 "guidance_scale": cfg["guidance_scale"],
-                "num_inference_steps": 20,
+                "num_inference_steps": steps,
                 "enable_safety_checker": False,
             },
         )
@@ -194,7 +275,9 @@ def generate_styled_image(image: Image.Image, style: str) -> Image.Image:
 @app.post("/process-image")
 async def process_image(
     file: UploadFile = File(...),
-    style: str = Form("original")
+    style: str = Form("original"),
+    pet_type: str = Form("dog"),
+    breed: str = Form(""),
 ):
     # Read image
     image_data = await file.read()
@@ -207,7 +290,7 @@ async def process_image(
     # 2. Apply Style Transfer (if not original)
     if style != "original":
         print(f"Applying style: {style}")
-        styled_image = generate_styled_image(no_bg_image, style)
+        styled_image = generate_styled_image(no_bg_image, style, pet_type, breed)
         # The styled image comes back with a background from the model,
         # so remove it again to get a clean transparent result.
         print("Removing background from styled result...")
@@ -215,10 +298,10 @@ async def process_image(
     else:
         styled_image = no_bg_image
 
-    # 3. Add white outline
+    # 3. Add white outline (thicker for prominent die-cut border)
     print("Adding outline...")
     try:
-        final_image = add_sticker_outline(styled_image, thickness=16, color="white")
+        final_image = add_sticker_outline(styled_image, thickness=20, color="white")
     except Exception as e:
         print(f"Error adding outline: {e}")
         final_image = styled_image
@@ -234,7 +317,9 @@ async def process_image(
 @app.post("/process-image-stream")
 async def process_image_stream(
     file: UploadFile = File(...),
-    style: str = Form("original")
+    style: str = Form("original"),
+    pet_type: str = Form("dog"),
+    breed: str = Form(""),
 ):
     """SSE endpoint that streams progress events during image processing."""
 
@@ -257,18 +342,18 @@ async def process_image_stream(
 
         # 2. Style Transfer (if not original)
         if style != "original":
-            yield send_event("styling", "Applying style…", 50)
-            styled_image = generate_styled_image(no_bg_image, style)
+            yield send_event("styling", f"Applying {style} style…", 50)
+            styled_image = generate_styled_image(no_bg_image, style, pet_type, breed)
 
             yield send_event("removing_bg_styled", "Cleaning up styled result…", 70)
             styled_image = remove_background(styled_image)
         else:
             styled_image = no_bg_image
 
-        # 3. Add outline
+        # 3. Add outline (thicker for prominent die-cut border)
         yield send_event("outlining", "Adding sticker outline…", 85)
         try:
-            final_image = add_sticker_outline(styled_image, thickness=16, color="white")
+            final_image = add_sticker_outline(styled_image, thickness=20, color="white")
         except Exception as e:
             print(f"Error adding outline: {e}")
             final_image = styled_image

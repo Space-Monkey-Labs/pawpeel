@@ -1,9 +1,11 @@
 // Interacts with the Python FastAPI backend
 
-export const processImage = async (imageFile, styleId = 'original') => {
+export const processImage = async (imageFile, styleId = 'original', petType = 'dog', breed = '') => {
     const formData = new FormData()
     formData.append('file', imageFile)
     formData.append('style', styleId)
+    formData.append('pet_type', petType)
+    formData.append('breed', breed)
 
     // Use the same hostname as the frontend to allow mobile/network testing
     const apiHost = window.location.hostname
@@ -35,10 +37,12 @@ export const processImage = async (imageFile, styleId = 'original') => {
  * @param {function} onProgress - Called with { step, message, progress } for each event.
  * @returns {Promise<string>} The final processed image as a data URI.
  */
-export const processImageWithProgress = async (imageFile, styleId = 'original', onProgress) => {
+export const processImageWithProgress = async (imageFile, styleId = 'original', onProgress, petType = 'dog', breed = '') => {
     const formData = new FormData()
     formData.append('file', imageFile)
     formData.append('style', styleId)
+    formData.append('pet_type', petType)
+    formData.append('breed', breed)
 
     const apiHost = window.location.hostname
     const apiUrl = `http://${apiHost}:8000/process-image-stream`

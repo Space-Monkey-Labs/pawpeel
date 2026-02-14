@@ -2,7 +2,7 @@ import React, { useState } from 'react'
 import { ArrowLeft, ArrowRight, Sparkles, Smile, Minus, PenTool, Loader2 } from 'lucide-react'
 import { processImageWithProgress, dataURItoBlob } from '../services/api'
 
-const StyleSelector = ({ onNext, onBack, uploadedImage, setUploadedImage, selectedStyle, setSelectedStyle }) => {
+const StyleSelector = ({ onNext, onBack, uploadedImage, setUploadedImage, selectedStyle, setSelectedStyle, petInfo }) => {
   const [isProcessing, setIsProcessing] = useState(false)
   const [progressInfo, setProgressInfo] = useState({ message: '', progress: 0 })
 
@@ -68,7 +68,9 @@ const StyleSelector = ({ onNext, onBack, uploadedImage, setUploadedImage, select
         selectedStyle?.id,
         (event) => {
           setProgressInfo({ message: event.message, progress: event.progress })
-        }
+        },
+        petInfo?.petType || 'dog',
+        petInfo?.breed || ''
       )
 
       setUploadedImage(finalImageUri)

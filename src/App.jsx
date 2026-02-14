@@ -25,6 +25,7 @@ function App() {
     rotation: 0,
     scale: 1
   })
+  const [petInfo, setPetInfo] = useState({ petType: 'dog', breed: '' })
 
   // Lifted Dark Mode State
   const [darkMode, setDarkMode] = useState(false);
@@ -94,7 +95,9 @@ function App() {
       selectedStyle,
       setSelectedStyle,
       customization,
-      setCustomization
+      setCustomization,
+      petInfo,
+      setPetInfo
     }
 
     return (

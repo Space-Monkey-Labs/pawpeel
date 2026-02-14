@@ -1,5 +1,5 @@
 import React from 'react'
-import { ArrowLeft, ArrowRight, Palette, Maximize2, Eye, Check } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Palette, Maximize2, Eye, Check, Download } from 'lucide-react'
 
 const CustomizationPanel = ({
   onNext,
@@ -53,6 +53,16 @@ const CustomizationPanel = ({
     setCustomization(prev => ({ ...prev, scale: parseFloat(e.target.value) }))
   }
 
+  const handleDownload = () => {
+    if (!uploadedImage) return
+    const link = document.createElement('a')
+    link.href = uploadedImage
+    link.download = `pawpeel-sticker-${selectedStyle?.id || 'custom'}.png`
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+  }
+
   return (
     <div className="space-y-8">
       <div className="text-center">
@@ -75,22 +85,31 @@ const CustomizationPanel = ({
           </div>
 
           <div className="relative">
-            <div className="aspect-square bg-dots bg-slate-100 rounded-custom border-4 border-black shadow-hard overflow-hidden flex items-center justify-center p-8 relative">
-              {/* Grid overlay for transparency effect */}
-              <div className="absolute inset-0 opacity-10 pointer-events-none bg-[url('https://upload.wikimedia.org/wikipedia/commons/thumb/1/16/Checkerboard_pattern.svg/1200px-Checkerboard_pattern.svg.png')] bg-repeat bg-[length:20px_20px]"></div>
+            {/* Sticker preview on "paper" surface */}
+            <div
+              className="aspect-square rounded-custom border-4 border-black shadow-hard overflow-hidden flex items-center justify-center p-8 relative"
+              style={{
+                background: 'linear-gradient(135deg, #FFFFFF 0%, #F8F6F0 50%, #FFFFFF 100%)',
+                boxShadow: '6px 6px 0px 0px #000, inset 0 0 60px rgba(0,0,0,0.03)',
+              }}
+            >
+              {/* Subtle paper grain texture */}
+              <div
+                className="absolute inset-0 opacity-[0.04] pointer-events-none"
+                style={{
+                  backgroundImage: `url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E")`,
+                }}
+              />
 
               {uploadedImage ? (
                 <div className="relative z-10 transition-all duration-300">
                   <img
                     src={uploadedImage}
                     alt="Sticker preview"
-                    className="max-w-full max-h-full object-contain transition-all duration-300 drop-shadow-xl"
+                    className="max-w-full max-h-full object-contain transition-all duration-300"
                     style={{
-                      filter:
-                        selectedStyle?.id === 'kawaii' ? 'saturate(1.2) contrast(0.9) brightness(1.1)' :
-                          selectedStyle?.id === 'toon' ? 'saturate(1.5) contrast(1.2)' :
-                            selectedStyle?.id === 'minimal' ? 'grayscale(100%) contrast(1.2)' :
-                              selectedStyle?.id === 'line-art' ? 'grayscale(100%) contrast(1.5) brightness(1.2)' : 'none',
+                      /* Die-cut sticker shadow for depth */
+                      filter: 'drop-shadow(0 4px 12px rgba(0,0,0,0.15)) drop-shadow(0 1px 3px rgba(0,0,0,0.1))',
                       border: customization.outlineWidth > 0 ? `${customization.outlineWidth * 2}px solid white` : 'none',
                       outline: customization.outlineWidth > 0 ? '4px solid black' : 'none',
                       borderRadius: customization.backgroundColor !== 'transparent' ? '1rem' : '0',
@@ -98,7 +117,6 @@ const CustomizationPanel = ({
                         backgroundColors.find(bg => bg.id === customization.backgroundColor)?.color || 'transparent',
                       transform: `
                         scale(${
-                        // Combined scaling: Base size scale * User manual scale
                         (customization.size === 'small' ? 0.8 :
                           customization.size === 'medium' ? 0.9 :
                             customization.size === 'large' ? 1.0 : 1.1) * (customization.scale || 1)
@@ -113,10 +131,20 @@ const CustomizationPanel = ({
               )}
             </div>
 
-            <div className="mt-4 text-center">
+            <div className="mt-4 flex items-center justify-between">
               <span className="inline-block bg-slate-900 text-white px-4 py-1 rounded-full text-sm font-bold border-2 border-black shadow-md">
                 {sizes.find(s => s.id === customization.size)?.size} • {selectedStyle?.name} style
               </span>
+
+              {uploadedImage && (
+                <button
+                  onClick={handleDownload}
+                  className="flex items-center gap-2 bg-accent text-black px-4 py-1.5 rounded-full text-sm font-black border-2 border-black shadow-md hover:translate-y-[1px] hover:shadow-sm transition-all uppercase"
+                >
+                  <Download className="w-4 h-4" />
+                  Download
+                </button>
+              )}
             </div>
           </div>
         </div>
