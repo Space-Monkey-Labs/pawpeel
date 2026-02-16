@@ -5,7 +5,7 @@ const STYLE_CARDS = [
   {
     id: 'kawaii',
     name: 'Kawaii',
-    img: 'https://lh3.googleusercontent.com/aida-public/AB6AXuBvLuEp-0kYjnZc0t55y2K0doMpmLLtiIexvNIe3-N-j8ufeB4TY4_9GogDP6BNcIdWVvU2_KBu2dPF1W43fIzBVesc9ex3ox6c8RX-vuuyBMA_9TNBe32t6glYvIZXpVLJUh_tAGTp_m6zLBTcTcFML_MIjHmiG_hS5_B7su4awzSnqLMnal77LyjowUzUZjA04ZLvH4e-8U9oTzZNK8LpHi_OPg6atcXawubyTziL5jemYQxVti1a8dZfx_XfydcsamDDOMm27tU',
+    img: '/pawpeel/images/styles/kawaii-preview.png',
     icon: <Sparkles className="w-4 h-4" />,
     colorClass: 'text-pink-100',
     bgClass: 'bg-pink-100',
@@ -16,7 +16,7 @@ const STYLE_CARDS = [
   {
     id: 'cartoon',
     name: 'Cartoon',
-    img: 'https://lh3.googleusercontent.com/aida-public/AB6AXuCYodKbopKzlYYz2Lczhol8MKkx32Yz1UgfaZ4Ic0IdE9Hz1mVJksM78cV-UyeVzVVGu51SljLsw2TbCNwQHYUIGEWYn783jeJ6pf07z7CHjJYwP-jNE4LlWvo3jpZjZzWZWFMKZa7kUJYXaKRDm-OzNQwsBr9fqFUGvTsjcTuoXOoziVmK5P7wVoTsyQwz4eKf5h5Sbx6SXS54XxU8KEnCGaPPknRfotc1UfvVfc-iVBST3mpII1j9oLrwWpXXmRFZ20cT79--XXY',
+    img: '/pawpeel/images/styles/cartoon-preview.png',
     icon: <span className="material-symbols-rounded text-base">⚡</span>,
     colorClass: 'text-amber-100',
     bgClass: 'bg-amber-100',
@@ -27,7 +27,7 @@ const STYLE_CARDS = [
   {
     id: 'minimal',
     name: 'Minimal',
-    img: 'https://lh3.googleusercontent.com/aida-public/AB6AXuAFzlYNp0JXx4j3B4A1vEcCtIXMT6YpaBqTNd2cBXIkF-A9BYN9I2FPEdFWrwqZIF84VcRqKPxV3BIWVk7g2UWNe7IVsP7VTmEiPjnRprSzpylKKWkreIueRxstj9Rik6e2ddpqQQKN6o4Clvy6PVkwOucQH3Jp0XfpXMQLg8LceAw0VfmfOrMHINtjsU7gUA0I8BB7JwQyWEHrL72634mHBZTofozSSpeQRPCLhRoybEef7H3b_CDdAyNj33JGj84F5DllZmI1bgM',
+    img: '/pawpeel/images/styles/minimal-preview.png',
     icon: <span className="material-symbols-rounded text-base">✿</span>,
     colorClass: 'text-blue-100',
     bgClass: 'bg-blue-100',
@@ -38,7 +38,7 @@ const STYLE_CARDS = [
   {
     id: 'lineart',
     name: 'Line Art',
-    img: 'https://lh3.googleusercontent.com/aida-public/AB6AXuDLEGJbm3zZZvEMOws7ZXcIkDroft8IbsLAaIjKCWRTpP3PfcuZFxNI3Zp-9crLjMRxZyvzSOPLSeQaMcPB2PX50oxHdZY0UhrhC7NPShQspusGVWTVEB6A7uIiD5KIQDPbN-wrsmTwaF0aAIKViz9yj9mKusdB9EI4Zdl7OKmcMTkQOmfxpx69NdtsHBn46HEdAZuEw40OYCAkbt5Mw0VG0FmlLhJMxSpDEyU6vEoOpCkIgFR-TeXb3fUp029VCvRn4TVTUzmKsqc',
+    img: '/pawpeel/images/styles/lineart-preview.png',
     icon: <span className="material-symbols-rounded text-base">✎</span>,
     colorClass: 'text-slate-100',
     bgClass: 'bg-slate-200',
