@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { ArrowLeft, ArrowRight, Sparkles, Smile, Minus, PenTool, Loader2 } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Sparkles, Smile, Minus, PenTool, Loader2, Shield } from 'lucide-react'
 import { processImageWithProgress, dataURItoBlob } from '../services/api'
 
 const StyleSelector = ({ onNext, onBack, uploadedImage, setUploadedImage, selectedStyle, setSelectedStyle, petInfo }) => {
@@ -16,6 +16,7 @@ const StyleSelector = ({ onNext, onBack, uploadedImage, setUploadedImage, select
       textColor: 'text-pink-600',
       iconBg: 'bg-pink-200',
       rot: '-rotate-1',
+      previewImage: '/images/styles/kawaii-preview.png',
       preview: 'Soft, pastel colors with big expressive eyes'
     },
     {
@@ -27,6 +28,7 @@ const StyleSelector = ({ onNext, onBack, uploadedImage, setUploadedImage, select
       textColor: 'text-amber-600',
       iconBg: 'bg-amber-200',
       rot: 'rotate-1',
+      previewImage: '/images/styles/cartoon-preview.png',
       preview: 'Bright colors with exaggerated cartoon features'
     },
     {
@@ -38,6 +40,7 @@ const StyleSelector = ({ onNext, onBack, uploadedImage, setUploadedImage, select
       textColor: 'text-blue-600',
       iconBg: 'bg-blue-200',
       rot: '-rotate-1',
+      previewImage: '/images/styles/minimal-preview.png',
       preview: 'Simple lines and shapes, monochromatic palette'
     },
     {
@@ -49,7 +52,20 @@ const StyleSelector = ({ onNext, onBack, uploadedImage, setUploadedImage, select
       textColor: 'text-slate-600',
       iconBg: 'bg-slate-200',
       rot: 'rotate-1',
+      previewImage: '/images/styles/lineart-preview.png',
       preview: 'Clean line work with artistic pen strokes'
+    },
+    {
+      id: 'tactical',
+      name: 'Tactical',
+      description: 'Military gear style with tactical vest and helmet',
+      icon: Shield,
+      color: 'bg-emerald-100',
+      textColor: 'text-emerald-600',
+      iconBg: 'bg-emerald-200',
+      rot: '-rotate-1',
+      previewImage: '/images/styles/tactical-preview.png',
+      preview: 'Tactical vest, helmet, and equipment'
     }
   ]
 
@@ -178,10 +194,20 @@ const StyleSelector = ({ onNext, onBack, uploadedImage, setUploadedImage, select
 
                 <p className="text-slate-700 dark:text-slate-300 font-bold leading-tight">{style.description}</p>
 
-                {/* Preview placeholder */}
-                <div className="h-32 rounded-xl border-4 border-black border-dashed flex items-center justify-center bg-white/50 dark:bg-black/20">
-                  <span className="text-slate-400 font-bold text-sm uppercase">Style preview</span>
-                </div>
+                {/* Preview placeholder or Image */}
+                {style.previewImage ? (
+                  <div className="h-40 rounded-xl border-4 border-black overflow-hidden relative">
+                    <img 
+                      src={style.previewImage} 
+                      alt={`${style.name} preview`} 
+                      className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-110"
+                    />
+                  </div>
+                ) : (
+                  <div className="h-32 rounded-xl border-4 border-black border-dashed flex items-center justify-center bg-white/50 dark:bg-black/20">
+                    <span className="text-slate-400 font-bold text-sm uppercase">Style preview</span>
+                  </div>
+                )}
               </div>
             </div>
           )

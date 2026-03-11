@@ -133,6 +133,23 @@ STYLE_CONFIGS = {
         "guidance_scale": 8.5,
         "num_inference_steps": 25,
     },
+    "tactical": {
+        "prompt": (
+            "You are given a photo of a pet {pet_desc}. Generate a cartoon-style image of "
+            "the exact same {pet_desc} dressed in tactical military gear (tactical vest, "
+            "helmet, and equipment). Preserve the {pet_desc}'s fur colour, pattern, breed "
+            "features, and overall likeness faithfully. Style: fun cartoon. "
+            "Manufacturing Specifications: "
+            "Isolation: Centered on a pure, solid #FFFFFF white background. "
+            "Cut-Line: A thick, continuous white offset border surrounding the entire character. "
+            "Resolution: High-contrast, 8k resolution, professional digital illustration. "
+            "No background elements, no text, and no shadows."
+        ),
+        "model": "fal-ai/nano-banana/2",
+        "strength": 0.85,
+        "guidance_scale": 7.5,
+        "num_inference_steps": 28,
+    },
 }
 
 DEFAULT_STYLE_CONFIG = {
@@ -245,8 +262,9 @@ def generate_styled_image(
         print(f"Generating style '{style}' with Fal.ai (strength={cfg['strength']}, guidance={cfg['guidance_scale']}, steps={steps})...")
         print(f"  Pet info: type={pet_type}, breed={breed}")
         print(f"  Prompt (first 200 chars): {final_prompt[:200]}...")
+        model_endpoint = cfg.get("model", "fal-ai/flux/dev/image-to-image")
         handler = fal_client.submit(
-            "fal-ai/flux/dev/image-to-image",
+            model_endpoint,
             arguments={
                 "image_url": data_uri,
                 "prompt": final_prompt,
