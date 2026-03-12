@@ -1,31 +1,13 @@
 import React, { useRef, useState } from 'react'
 import { Upload, Camera, Image as ImageIcon, X, Sparkles, Dog, Cat, ChevronDown, ChevronUp } from 'lucide-react'
 
-const POPULAR_DOG_BREEDS = [
-  'Golden Retriever', 'Labrador', 'French Bulldog', 'German Shepherd',
-  'Poodle', 'Bulldog', 'Beagle', 'Rottweiler', 'Dachshund', 'Corgi',
-  'Husky', 'Shih Tzu', 'Pomeranian', 'Chihuahua', 'Maltese',
-  'Yorkshire Terrier', 'Cavalier King Charles', 'Border Collie',
-  'Australian Shepherd', 'Goldendoodle', 'Cockapoo', 'Cavapoo',
-  'Bernese Mountain Dog', 'Great Dane', 'Boxer', 'Doberman',
-  'Pitbull', 'Akita', 'Samoyed', 'Dalmatian',
-]
 
-const POPULAR_CAT_BREEDS = [
-  'Tabby', 'Persian', 'Maine Coon', 'Siamese', 'Ragdoll',
-  'British Shorthair', 'Bengal', 'Abyssinian', 'Sphynx', 'Scottish Fold',
-  'Russian Blue', 'Birman', 'Oriental', 'Devon Rex', 'Bombay',
-  'Norwegian Forest', 'Tonkinese', 'Turkish Angora', 'Himalayan',
-  'American Shorthair', 'Exotic Shorthair', 'Burmese', 'Manx',
-]
 
 const PhotoUpload = ({ onNext, uploadedImage, setUploadedImage, petInfo, setPetInfo }) => {
   const fileInputRef = useRef(null)
   const [dragOver, setDragOver] = useState(false)
   const [error, setError] = useState(null)
   const [showPetInfo, setShowPetInfo] = useState(true)
-  const [breedSuggestions, setBreedSuggestions] = useState([])
-  const [showSuggestions, setShowSuggestions] = useState(false)
 
   const handleFileSelect = (file) => {
     setError(null)
@@ -74,29 +56,7 @@ const PhotoUpload = ({ onNext, uploadedImage, setUploadedImage, petInfo, setPetI
   }
 
   const handlePetTypeChange = (type) => {
-    setPetInfo(prev => ({ ...prev, petType: type, breed: '' }))
-    setBreedSuggestions([])
-  }
-
-  const handleBreedChange = (value) => {
-    setPetInfo(prev => ({ ...prev, breed: value }))
-    const breeds = petInfo.petType === 'cat' ? POPULAR_CAT_BREEDS : POPULAR_DOG_BREEDS
-    if (value.length > 0) {
-      const filtered = breeds.filter(b =>
-        b.toLowerCase().includes(value.toLowerCase())
-      )
-      setBreedSuggestions(filtered.slice(0, 6))
-      setShowSuggestions(true)
-    } else {
-      setBreedSuggestions([])
-      setShowSuggestions(false)
-    }
-  }
-
-  const selectBreed = (breed) => {
-    setPetInfo(prev => ({ ...prev, breed }))
-    setShowSuggestions(false)
-    setBreedSuggestions([])
+    setPetInfo(prev => ({ ...prev, petType: type }))
   }
 
   return (
@@ -243,44 +203,6 @@ const PhotoUpload = ({ onNext, uploadedImage, setUploadedImage, petInfo, setPetI
                       Cat
                     </button>
                   </div>
-                </div>
-
-                {/* Breed Input */}
-                <div className="relative">
-                  <label className="block text-sm font-black uppercase tracking-wide text-slate-500 dark:text-slate-400 mb-2">
-                    Breed <span className="normal-case font-medium">(optional)</span>
-                  </label>
-                  <input
-                    type="text"
-                    value={petInfo?.breed || ''}
-                    onChange={(e) => handleBreedChange(e.target.value)}
-                    onFocus={() => {
-                      if (petInfo?.breed?.length > 0 && breedSuggestions.length > 0) {
-                        setShowSuggestions(true)
-                      }
-                    }}
-                    onBlur={() => {
-                      // Delay hiding so clicks on suggestions register
-                      setTimeout(() => setShowSuggestions(false), 200)
-                    }}
-                    placeholder={petInfo?.petType === 'cat' ? 'e.g. Tabby, Persian, Maine Coon' : 'e.g. Golden Retriever, Poodle, Corgi'}
-                    className="w-full px-4 py-3 border-4 border-slate-200 dark:border-slate-600 rounded-xl bg-slate-50 dark:bg-slate-700 text-slate-900 dark:text-white font-bold focus:border-primary focus:outline-none transition-colors"
-                  />
-                  {/* Autocomplete Suggestions */}
-                  {showSuggestions && breedSuggestions.length > 0 && (
-                    <div className="absolute z-20 left-0 right-0 mt-1 bg-white dark:bg-slate-700 border-4 border-black rounded-xl shadow-hard overflow-hidden">
-                      {breedSuggestions.map((breed) => (
-                        <button
-                          key={breed}
-                          onMouseDown={(e) => e.preventDefault()}
-                          onClick={() => selectBreed(breed)}
-                          className="w-full px-4 py-2 text-left font-bold text-slate-700 dark:text-slate-200 hover:bg-primary/10 dark:hover:bg-primary/20 transition-colors"
-                        >
-                          {breed}
-                        </button>
-                      ))}
-                    </div>
-                  )}
                 </div>
               </div>
             )}

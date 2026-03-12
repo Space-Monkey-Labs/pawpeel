@@ -25,26 +25,26 @@ const GALLERY_ITEMS = [
         tagline: 'Bold & Fun'
     },
     {
-        id: 'minimal',
-        name: 'Minimal',
-        description: 'Clean, modern, and effortlessly cool. Soft tones and simple shapes for a refined look.',
-        img: 'https://lh3.googleusercontent.com/aida-public/AB6AXuAFzlYNp0JXx4j3B4A1vEcCtIXMT6YpaBqTNd2cBXIkF-A9BYN9I2FPEdFWrwqZIF84VcRqKPxV3BIWVk7g2UWNe7IVsP7VTmEiPjnRprSzpylKKWkreIueRxstj9Rik6e2ddpqQQKN6o4Clvy6PVkwOucQH3Jp0XfpXMQLg8LceAw0VfmfOrMHINtjsU7gUA0I8BB7JwQyWEHrL72634mHBZTofozSSpeQRPCLhRoybEef7H3b_CDdAyNj33JGj84F5DllZmI1bgM',
-        icon: <span className="text-base">✿</span>,
-        bgClass: 'bg-blue-100',
-        iconBgClass: 'bg-brandBlue text-white',
-        textClass: 'text-brandBlue',
-        tagline: 'Clean & Modern'
+        id: 'hypebeast',
+        name: 'Hypebeast',
+        description: 'Urban streetwear with a puffer jacket, beanies, and gold chains for a cool, confident attitude.',
+        img: '/images/styles/hypebeast-preview.png',
+        icon: <span className="text-base">🔥</span>,
+        bgClass: 'bg-red-100',
+        iconBgClass: 'bg-red-500 text-white',
+        textClass: 'text-red-600',
+        tagline: 'Streetwear Cool'
     },
     {
-        id: 'lineart',
-        name: 'Line Art',
-        description: 'Elegant hand-drawn feel with fine lines and delicate details. Timeless and artistic.',
-        img: 'https://lh3.googleusercontent.com/aida-public/AB6AXuDLEGJbm3zZZvEMOws7ZXcIkDroft8IbsLAaIjKCWRTpP3PfcuZFxNI3Zp-9crLjMRxZyvzSOPLSeQaMcPB2PX50oxHdZY0UhrhC7NPShQspusGVWTVEB6A7uIiD5KIQDPbN-wrsmTwaF0aAIKViz9yj9mKusdB9EI4Zdl7OKmcMTkQOmfxpx69NdtsHBn46HEdAZuEw40OYCAkbt5Mw0VG0FmlLhJMxSpDEyU6vEoOpCkIgFR-TeXb3fUp029VCvRn4TVTUzmKsqc',
-        icon: <span className="text-base">✎</span>,
-        bgClass: 'bg-slate-200',
-        iconBgClass: 'bg-black text-white',
-        textClass: 'text-slate-800 dark:text-slate-300',
-        tagline: 'Artistic & Elegant'
+        id: 'tactical',
+        name: 'Tactical',
+        description: 'Gear up your pet in a full tactical loadout with a FAST helmet, goggles, and multi-cam vest.',
+        img: '/images/styles/tactical-preview.png',
+        icon: <span className="text-base">🎯</span>,
+        bgClass: 'bg-zinc-200',
+        iconBgClass: 'bg-zinc-800 text-white',
+        textClass: 'text-zinc-800 dark:text-zinc-300',
+        tagline: 'Ready for Action'
     }
 ];
 

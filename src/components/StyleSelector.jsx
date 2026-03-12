@@ -6,6 +6,8 @@ const StyleSelector = ({ onNext, onBack, uploadedImage, setUploadedImage, select
   const [isProcessing, setIsProcessing] = useState(false)
   const [progressInfo, setProgressInfo] = useState({ message: '', progress: 0 })
 
+  const [expandedStyle, setExpandedStyle] = useState(null)
+
   const styles = [
     {
       id: 'kawaii',
@@ -32,28 +34,16 @@ const StyleSelector = ({ onNext, onBack, uploadedImage, setUploadedImage, select
       preview: 'Bright colors with exaggerated cartoon features'
     },
     {
-      id: 'minimal',
-      name: 'Minimal',
-      description: 'Clean, simple design with essential details only',
-      icon: Minus,
-      color: 'bg-blue-100',
-      textColor: 'text-blue-600',
-      iconBg: 'bg-blue-200',
+      id: 'hypebeast',
+      name: 'Hypebeast',
+      description: 'Urban streetwear with puffer jacket, beanies, and gold chains',
+      icon: Smile, // Or an alternative suitable icon from lucide-react if imported later
+      color: 'bg-red-100',
+      textColor: 'text-red-600',
+      iconBg: 'bg-red-200',
       rot: '-rotate-1',
-      previewImage: '/images/styles/minimal-preview.png',
-      preview: 'Simple lines and shapes, monochromatic palette'
-    },
-    {
-      id: 'line-art',
-      name: 'Line Art',
-      description: 'Elegant line drawing style with fine details',
-      icon: PenTool,
-      color: 'bg-slate-100',
-      textColor: 'text-slate-600',
-      iconBg: 'bg-slate-200',
-      rot: 'rotate-1',
-      previewImage: '/images/styles/lineart-preview.png',
-      preview: 'Clean line work with artistic pen strokes'
+      previewImage: '/images/styles/hypebeast-preview.png', // Update if a new preview image exists
+      preview: 'Streetwear, attitude, bright primary colors and gold'
     },
     {
       id: 'tactical',
@@ -73,6 +63,11 @@ const StyleSelector = ({ onNext, onBack, uploadedImage, setUploadedImage, select
     setSelectedStyle(style)
   }
 
+  const togglePreview = (e, styleId) => {
+    e.stopPropagation() // Prevent selecting the style when just toggling preview
+    setExpandedStyle(expandedStyle === styleId ? null : styleId)
+  }
+
   const handleNext = async () => {
     setIsProcessing(true)
     setProgressInfo({ message: 'Starting…', progress: 0 })
@@ -85,8 +80,7 @@ const StyleSelector = ({ onNext, onBack, uploadedImage, setUploadedImage, select
         (event) => {
           setProgressInfo({ message: event.message, progress: event.progress })
         },
-        petInfo?.petType || 'dog',
-        petInfo?.breed || ''
+        petInfo?.petType || 'dog'
       )
 
       setUploadedImage(finalImageUri)
@@ -160,13 +154,14 @@ const StyleSelector = ({ onNext, onBack, uploadedImage, setUploadedImage, select
         {styles.map((style) => {
           const IconComponent = style.icon
           const isSelected = selectedStyle?.id === style.id
+          const isExpanded = expandedStyle === style.id
 
           return (
             <div
               key={style.id}
               onClick={() => !isProcessing && handleStyleSelect(style)}
               className={`
-                relative p-6 rounded-sticker border-4 cursor-pointer transition-all duration-200 group overflow-hidden
+                relative p-6 rounded-sticker border-4 cursor-pointer transition-all duration-200 group overflow-hidden flex flex-col
                 ${isSelected
                   ? `border-black ${style.color} shadow-hard scale-[1.02] z-10`
                   : 'border-black bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 hover:shadow-hard hover:-translate-y-1'
@@ -182,32 +177,42 @@ const StyleSelector = ({ onNext, onBack, uploadedImage, setUploadedImage, select
                 </div>
               )}
 
-              <div className="space-y-4 relative z-10">
+              <div className="space-y-4 relative z-10 flex-grow">
                 <div className="flex items-center space-x-4">
-                  <div className={`w-14 h-14 ${isSelected ? 'bg-white' : style.iconBg} border-4 border-black rounded-xl flex items-center justify-center -rotate-3 transition-colors`}>
+                  <div className={`w-14 h-14 ${isSelected ? 'bg-white' : style.iconBg} border-4 border-black rounded-xl flex items-center justify-center -rotate-3 transition-colors shrink-0`}>
                     <IconComponent className={`w-7 h-7 text-black`} />
                   </div>
-                  <div>
+                  <div className="flex-grow">
                     <h3 className="text-2xl font-display font-black text-slate-900 dark:text-white uppercase tracking-tight">{style.name}</h3>
                   </div>
                 </div>
 
                 <p className="text-slate-700 dark:text-slate-300 font-bold leading-tight">{style.description}</p>
+                
+                <button 
+                  onClick={(e) => togglePreview(e, style.id)}
+                  className="mx-auto w-full flex items-center justify-center gap-2 text-sm font-bold text-slate-500 hover:text-slate-800 dark:hover:text-white transition-colors py-2 uppercase tracking-wider"
+                >
+                  {isExpanded ? 'Hide Preview' : 'Show Preview'}
+                  <span className={`transform transition-transform ${isExpanded ? 'rotate-180' : ''}`}>▼</span>
+                </button>
 
                 {/* Preview placeholder or Image */}
-                {style.previewImage ? (
-                  <div className="h-40 rounded-xl border-4 border-black overflow-hidden relative">
-                    <img 
-                      src={style.previewImage} 
-                      alt={`${style.name} preview`} 
-                      className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-110"
-                    />
-                  </div>
-                ) : (
-                  <div className="h-32 rounded-xl border-4 border-black border-dashed flex items-center justify-center bg-white/50 dark:bg-black/20">
-                    <span className="text-slate-400 font-bold text-sm uppercase">Style preview</span>
-                  </div>
-                )}
+                <div className={`transition-all duration-300 origin-top overflow-hidden ${isExpanded ? 'max-h-96 opacity-100 mt-4' : 'max-h-0 opacity-0 m-0'}`}>
+                  {style.previewImage ? (
+                    <div className="aspect-square w-full rounded-xl border-4 border-black overflow-hidden relative">
+                      <img 
+                        src={style.previewImage} 
+                        alt={`${style.name} preview`} 
+                        className="w-full h-full object-cover transition-transform duration-300 hover:scale-110"
+                      />
+                    </div>
+                  ) : (
+                    <div className="aspect-square w-full rounded-xl border-4 border-black border-dashed flex items-center justify-center bg-white/50 dark:bg-black/20">
+                      <span className="text-slate-400 font-bold text-sm uppercase">Style preview</span>
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
           )

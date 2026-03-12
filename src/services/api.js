@@ -1,13 +1,9 @@
-// Interacts with the Python FastAPI backend
-
-export const processImage = async (imageFile, styleId = 'original', petType = 'dog', breed = '') => {
+export const processImage = async (imageFile, styleId = 'tactical', petType = 'dog') => {
     const formData = new FormData()
     formData.append('file', imageFile)
     formData.append('style', styleId)
     formData.append('pet_type', petType)
-    formData.append('breed', breed)
 
-    // Use the same hostname as the frontend to allow mobile/network testing
     const apiHost = window.location.hostname
     const apiUrl = `http://${apiHost}:8000/process-image`
 
@@ -30,19 +26,11 @@ export const processImage = async (imageFile, styleId = 'original', petType = 'd
     }
 }
 
-/**
- * Process an image via the SSE streaming endpoint.
- * @param {Blob} imageFile - The image to process.
- * @param {string} styleId - Style identifier (e.g. 'kawaii', 'original').
- * @param {function} onProgress - Called with { step, message, progress } for each event.
- * @returns {Promise<string>} The final processed image as a data URI.
- */
-export const processImageWithProgress = async (imageFile, styleId = 'original', onProgress, petType = 'dog', breed = '') => {
+export const processImageWithProgress = async (imageFile, styleId = 'tactical', onProgress, petType = 'dog') => {
     const formData = new FormData()
     formData.append('file', imageFile)
     formData.append('style', styleId)
     formData.append('pet_type', petType)
-    formData.append('breed', breed)
 
     const apiHost = window.location.hostname
     const apiUrl = `http://${apiHost}:8000/process-image-stream`
@@ -68,9 +56,8 @@ export const processImageWithProgress = async (imageFile, styleId = 'original', 
 
         buffer += decoder.decode(value, { stream: true })
 
-        // Process complete SSE lines
         const lines = buffer.split('\n')
-        buffer = lines.pop() // keep incomplete line in buffer
+        buffer = lines.pop()
 
         for (const line of lines) {
             if (line.startsWith('data: ')) {
@@ -110,4 +97,3 @@ export const dataURItoBlob = (dataURI) => {
     }
     return new Blob([ab], { type: mimeString })
 }
-

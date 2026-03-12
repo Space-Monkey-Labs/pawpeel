@@ -3,20 +3,20 @@ import { Heart, Star, Sparkles, MessageCircle, Mail, Share2, PlusCircle, Check, 
 
 const STYLE_CARDS = [
   {
-    id: 'kawaii',
-    name: 'Kawaii',
-    img: '/pawpeel/images/styles/kawaii-preview.png',
-    icon: <Sparkles className="w-4 h-4" />,
-    colorClass: 'text-pink-100',
-    bgClass: 'bg-pink-100',
-    iconBgClass: 'bg-kawaii',
-    textClass: 'text-kawaii',
+    id: 'tactical',
+    name: 'Tactical',
+    img: '/images/styles/tactical-preview.png',
+    icon: <span className="material-symbols-rounded text-base">🎯</span>,
+    colorClass: 'text-zinc-100',
+    bgClass: 'bg-zinc-200',
+    iconBgClass: 'bg-zinc-800 text-white',
+    textClass: 'text-zinc-800 dark:text-zinc-300',
     rotateClass: ''
   },
   {
     id: 'cartoon',
     name: 'Cartoon',
-    img: '/pawpeel/images/styles/cartoon-preview.png',
+    img: '/images/styles/cartoon-preview.png',
     icon: <span className="material-symbols-rounded text-base">⚡</span>,
     colorClass: 'text-amber-100',
     bgClass: 'bg-amber-100',
@@ -25,26 +25,26 @@ const STYLE_CARDS = [
     rotateClass: 'rotate-2'
   },
   {
-    id: 'minimal',
-    name: 'Minimal',
-    img: '/pawpeel/images/styles/minimal-preview.png',
-    icon: <span className="material-symbols-rounded text-base">✿</span>,
-    colorClass: 'text-blue-100',
-    bgClass: 'bg-blue-100',
-    iconBgClass: 'bg-brandBlue text-white',
-    textClass: 'text-brandBlue',
+    id: 'hypebeast',
+    name: 'Hypebeast',
+    img: '/images/styles/hypebeast-preview.png',
+    icon: <span className="material-symbols-rounded text-base">🔥</span>,
+    colorClass: 'text-red-100',
+    bgClass: 'bg-red-100',
+    iconBgClass: 'bg-red-500 text-white',
+    textClass: 'text-red-600',
     rotateClass: '-rotate-2'
   },
   {
-    id: 'lineart',
-    name: 'Line Art',
-    img: '/pawpeel/images/styles/lineart-preview.png',
-    icon: <span className="material-symbols-rounded text-base">✎</span>,
-    colorClass: 'text-slate-100',
-    bgClass: 'bg-slate-200',
-    iconBgClass: 'bg-black text-white',
-    textClass: 'text-slate-800 dark:text-slate-300',
-    rotateClass: ''
+    id: 'kawaii',
+    name: 'Kawaii',
+    img: '/images/styles/kawaii-preview.png',
+    icon: <Sparkles className="w-4 h-4" />,
+    colorClass: 'text-pink-100',
+    bgClass: 'bg-pink-100',
+    iconBgClass: 'bg-kawaii',
+    textClass: 'text-kawaii',
+    rotateClass: 'rotate-1'
   }
 ];
 
@@ -222,7 +222,7 @@ const LandingPage = ({ onStart, darkMode, toggleDarkMode, onNavigate }) => {
                 <img
                   alt="Sarah"
                   className="w-full h-full object-cover"
-                  src="https://lh3.googleusercontent.com/aida-public/AB6AXuAuekq74old1YffFVlc8TIiBHWmMoyehiibUfFv8pYT0DA1Syz4QFz_aW1bsPy8X-hh1k9D2EsbXu5M2XiZ0u8_scye2K0PxCxrmmvsCV9ZjG6n29bAmPWwbFgfsV5Ldfz4nMqiCBwGdW1IO36Jyg_Xw2KzVNCm6ox5fVsvrYCYlnBt6Pc2HLU-HylAuocabS7UggXmASJAaSogSmryxKVq-3YSe0XMW8Tj4HeVpO45apLokdkK24GvxoFtosGH8jmDJGGwsZtS8d4"
+                  src="/images/sarah-milo.png"
                   loading="lazy"
                 />
               </div>
