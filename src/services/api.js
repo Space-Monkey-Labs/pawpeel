@@ -4,8 +4,7 @@ export const processImage = async (imageFile, styleId = 'tactical', petType = 'd
     formData.append('style', styleId)
     formData.append('pet_type', petType)
 
-    const apiHost = window.location.hostname
-    const apiUrl = `http://${apiHost}:8000/process-image`
+    const apiUrl = `https://pawpeel-production.up.railway.app/process-image`
 
     try {
         const response = await fetch(apiUrl, {
@@ -32,8 +31,7 @@ export const processImageWithProgress = async (imageFile, styleId = 'tactical', 
     formData.append('style', styleId)
     formData.append('pet_type', petType)
 
-    const apiHost = window.location.hostname
-    const apiUrl = `http://${apiHost}:8000/process-image-stream`
+    const apiUrl = `https://pawpeel-production.up.railway.app/process-image-stream`
 
     const response = await fetch(apiUrl, {
         method: 'POST',
