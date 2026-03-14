@@ -33,10 +33,10 @@ app.add_middleware(
 )
 
 PROMPTS = {
-    "tactical": "A high-contrast vector-style illustration of the pet from the attached image, shown in a full-body view that exactly matches the pose and orientation of the original photo, designed as a die-cut sticker. The pet is the central focus, wearing a complete tactical loadout: a detailed tan FAST helmet with goggles, a mounted camera, and a multi-cam tactical vest equipped with a first aid pouch, multi-tool, D-rings, and a bone. Style: Clean lines, vibrant but natural colors, and a slight white border around the character to emphasize the sticker aesthetic. Likeness: Maintain the exact breed features, fur patterns, and earnest expression from the source. Background: Solid white to ensure the pet pops. 1:1 square aspect ratio.",
-    "kawaii": "A full-body, pastel-colored vector illustration of the pet from the attached image, meticulously maintaining its original pose and orientation, designed as a die-cut sticker. Aesthetic: Maximum Kawaii, emphasizing an overall soft, round, and plush feel. The pet has large, expressive, glossy 'anime' eyes with subtle catchlights, simplified features, rosy blush marks on the cheeks, and a gentle, sweet smile. Style: Exceptionally clean, bold vector lines and a minimalist color palette (prioritizing baby pinks, lavenders, and soft creams). A soft, rounded white sticker border must encircle the entire character. Likeness: Crucially preserve the essential markings and ear shape of the pet from the source image, adapting them into the super-deformed Kawaii style. Background: A solid pure white. 1:1 square aspect ratio.",
-    "toon": "A full-body, energetic vector illustration of the pet from the attached image, precisely maintaining its original pose and orientation, designed as a die-cut sticker. Aesthetic: High-energy Western cartoon style, emphasizing confident character design and bold expressions. The pet has large, expressive, lively eyes, a cheerful and confident grin, and slight dynamic 'action lines' around its stance. The fur texture is simplified into clean, flowing shapes. Style: Clean, confident black linework of varying weights (thicker for the silhouette, thinner for details). The color palette is saturated and vibrant, utilizing cel-shading for clear dimension and shadows. A distinct white sticker border must encircle the entire character. Likeness: Crucially preserve the essential markings and specific breed features from the source image, adapting them into a friendly, exaggerated cartoon form. Background: A solid white to make the character pop. 1:1 square aspect ratio.",
-    "hypebeast": "A full-body, stylish vector illustration of the pet from the attached image, precisely maintaining its original pose and orientation, designed as a die-cut sticker. Aesthetic: Urban 'Hypebeast' style, emphasizing modern streetwear trends and a cool, confident attitude. The pet is wearing an oversized, padded puffer jacket in a vibrant color, complemented by a heavy, gold link chain collar with a stylized 'D' pendant. A 'hype' brand beanie is set coolly on its head. The expression is slightly aloof or tough, matching a standard streetwise portrait. Style: Clean, bold black linework of varying weights. The color palette is high-energy, contrasting primary colors (like red or yellow) with black and gold. Flat, clean cel-shading provides dimension. A distinct, clean white sticker border must encircle the entire character. Likeness: Crucially preserve the essential markings and specific breed features from the source image, adapting them into a friendly, exaggerated, urban cartoon form. Background: Solid white color. 1:1 square aspect ratio."
+    "tactical": "A high-contrast vector-style illustration of the EXACT same pet from the input image. CRITICAL: You must strictly preserve the input pet's original fur colors, markings, spot patterns, ear shape, and pose. Do not change the animal's physical appearance. The pet is the central focus, wearing a complete tactical loadout: a detailed tan FAST helmet with goggles, a mounted camera, and a multi-cam tactical vest equipped with a first aid pouch, multi-tool, D-rings, and a bone. Style: Clean vector lines, flat shading, vibrant but natural colors, and a distinct white sticker border outline around the character. Background: Solid pure white. 1:1 square aspect ratio.",
+    "kawaii": "A pastel-colored vector illustration of the EXACT same pet from the input image. CRITICAL: You must strictly preserve the input pet's original fur colors, markings, spot patterns, ear shape, and pose. Do not change the animal's physical appearance. Aesthetic: Maximum Kawaii, emphasizing an overall soft, round, and plush feel. The pet has large, expressive, glossy 'anime' eyes with subtle catchlights, simplified features, rosy blush marks on the cheeks, and a gentle, sweet smile. Style: Exceptionally clean, bold vector lines and a minimalist color palette (prioritizing baby pinks, lavenders, and soft creams). A distinct white sticker border outline around the character. Background: Solid pure white. 1:1 square aspect ratio.",
+    "toon": "An energetic vector illustration of the EXACT same pet from the input image. CRITICAL: You must strictly preserve the input pet's original fur colors, markings, spot patterns, ear shape, and pose. Do not change the animal's physical appearance. Aesthetic: High-energy Western cartoon style, emphasizing confident character design and bold expressions. The pet has large, expressive, lively eyes, a cheerful and confident grin, and slight dynamic 'action lines' around its stance. The fur texture is simplified into clean, flowing shapes. Style: Clean, confident black linework of varying weights (thicker for the silhouette, thinner for details). The color palette is saturated and vibrant, utilizing cel-shading for clear dimension and shadows. A distinct white sticker border outline around the character. Background: Solid pure white. 1:1 square aspect ratio.",
+    "hypebeast": "A stylish vector illustration of the EXACT same pet from the input image. CRITICAL: You must strictly preserve the input pet's original fur colors, markings, spot patterns, ear shape, and pose. Do not change the animal's physical appearance. Aesthetic: Urban 'Hypebeast' style, emphasizing modern streetwear trends and a cool, confident attitude. The pet is wearing an oversized, padded puffer jacket in a vibrant color, complemented by a heavy, gold link chain collar with a stylized 'D' pendant. A 'hype' brand beanie is set coolly on its head. The expression is slightly aloof or tough, matching a standard streetwise portrait. Style: Clean, bold black linework of varying weights. The color palette is high-energy, contrasting primary colors (like red or yellow) with black and gold. Flat, clean cel-shading provides dimension. A distinct white sticker border outline around the character. Background: Solid pure white. 1:1 square aspect ratio."
 }
 
 @app.get("/")
@@ -72,13 +72,12 @@ async def process_image(
 
     try:
         handler = fal_client.submit(
-            "fal-ai/nano-banana-2",
+            "fal-ai/nano-banana-2/edit",
             arguments={
-                "image_url": data_uri,
+                "image_urls": [data_uri],
                 "prompt": final_prompt,
                 "output_format": "jpeg",
                 "aspect_ratio": "1:1",
-                "strength": 0.65,
                 "num_images": 1,
             },
         )
@@ -129,19 +128,18 @@ async def process_image_stream(
         final_prompt = PROMPTS.get(style, PROMPTS["tactical"])
         
         print(f"Generating for style: {style}")
-        print(f"Sending prompt to fal-ai/nano-banana-2:\n{final_prompt}")
+        print(f"Sending prompt to fal-ai/nano-banana-2/edit:\n{final_prompt}")
 
         yield send_event("generating", "Generating 'Tactical' style...", 60)
 
         try:
             handler = fal_client.submit(
-                "fal-ai/nano-banana-2",
+                "fal-ai/nano-banana-2/edit",
                 arguments={
-                    "image_url": data_uri,
+                    "image_urls": [data_uri],
                     "prompt": final_prompt,
                     "output_format": "jpeg",
                     "aspect_ratio": "1:1",
-                    "strength": 0.65,
                     "num_images": 1,
                 },
             )
