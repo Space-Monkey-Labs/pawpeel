@@ -11,4 +11,4 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY backend/ .
 
 # Run the app directly, avoiding shell string literal port parsing errors
-CMD ["python", "backend/main.py"]
+CMD ["python", "main.py"]
