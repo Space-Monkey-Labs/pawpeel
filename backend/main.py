@@ -8,7 +8,7 @@ import fal_client
 from fastapi import FastAPI, UploadFile, File, Form
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response, StreamingResponse
-from PIL import Image
+from PIL import Image, ImageOps
 import uvicorn
 from pathlib import Path
 
@@ -33,11 +33,36 @@ app.add_middleware(
 )
 
 PROMPTS = {
-    "tactical": "A high-contrast vector-style illustration of the EXACT same pet from the input image. CRITICAL: You must strictly preserve the input pet's original fur colors, markings, spot patterns, ear shape, and pose. Do not change the animal's physical appearance. The pet is the central focus, wearing a complete tactical loadout: a detailed tan FAST helmet with goggles, a mounted camera, and a multi-cam tactical vest equipped with a first aid pouch, multi-tool, D-rings, and a bone. Style: Clean vector lines, flat shading, vibrant but natural colors, and a distinct white sticker border outline around the character. Background: Solid pure white. 1:1 square aspect ratio.",
-    "kawaii": "A pastel-colored vector illustration of the EXACT same pet from the input image. CRITICAL: You must strictly preserve the input pet's original fur colors, markings, spot patterns, ear shape, and pose. Do not change the animal's physical appearance. Aesthetic: Maximum Kawaii, emphasizing an overall soft, round, and plush feel. The pet has large, expressive, glossy 'anime' eyes with subtle catchlights, simplified features, rosy blush marks on the cheeks, and a gentle, sweet smile. Style: Exceptionally clean, bold vector lines and a minimalist color palette (prioritizing baby pinks, lavenders, and soft creams). A distinct white sticker border outline around the character. Background: Solid pure white. 1:1 square aspect ratio.",
-    "toon": "An energetic vector illustration of the EXACT same pet from the input image. CRITICAL: You must strictly preserve the input pet's original fur colors, markings, spot patterns, ear shape, and pose. Do not change the animal's physical appearance. Aesthetic: High-energy Western cartoon style, emphasizing confident character design and bold expressions. The pet has large, expressive, lively eyes, a cheerful and confident grin, and slight dynamic 'action lines' around its stance. The fur texture is simplified into clean, flowing shapes. Style: Clean, confident black linework of varying weights (thicker for the silhouette, thinner for details). The color palette is saturated and vibrant, utilizing cel-shading for clear dimension and shadows. A distinct white sticker border outline around the character. Background: Solid pure white. 1:1 square aspect ratio.",
-    "hypebeast": "A stylish vector illustration of the EXACT same pet from the input image. CRITICAL: You must strictly preserve the input pet's original fur colors, markings, spot patterns, ear shape, and pose. Do not change the animal's physical appearance. Aesthetic: Urban 'Hypebeast' style, emphasizing modern streetwear trends and a cool, confident attitude. The pet is wearing an oversized, padded puffer jacket in a vibrant color, complemented by a heavy, gold link chain collar with a stylized 'D' pendant. A 'hype' brand beanie is set coolly on its head. The expression is slightly aloof or tough, matching a standard streetwise portrait. Style: Clean, bold black linework of varying weights. The color palette is high-energy, contrasting primary colors (like red or yellow) with black and gold. Flat, clean cel-shading provides dimension. A distinct white sticker border outline around the character. Background: Solid pure white. 1:1 square aspect ratio."
+    "tactical": "A high-contrast vector-style illustration of the EXACT same pet from the input image. CRITICAL: You must strictly preserve the input pet's original facial features, expression, fur colors, markings, spot patterns, ear shape, and pose with all 4 limbs visible. Do not change the animal's physical appearance. The pet is the central focus, wearing a complete tactical loadout: a detailed tan FAST helmet with goggles, a mounted camera, and a multi-cam tactical vest equipped with a first aid pouch, multi-tool, D-rings, and a bone. Style: Clean vector lines, flat shading, vibrant but natural colors, and a distinct white sticker border outline around the character with no drop shadow. Background: Solid #00b140. 1:1 square aspect ratio.",
+    "kawaii": "A pastel-colored vector illustration of the EXACT same pet from the input image. CRITICAL: You must strictly preserve the input pet's original facial features, expression, fur colors, markings, spot patterns, ear shape, and pose. Do not change the animal's physical appearance. Aesthetic: Maximum Kawaii, emphasizing an overall soft, round, and plush feel. The pet has large, expressive, glossy 'anime' eyes with subtle catchlights, simplified features, rosy blush marks on the cheeks, and a gentle, sweet smile. Style: Exceptionally clean, bold vector lines and a minimalist color palette (prioritizing baby pinks, lavenders, and soft creams). A distinct white sticker border outline around the character. Background: Solid pure white. 1:1 square aspect ratio.",
+    "toon": "An energetic vector illustration of the EXACT same pet from the input image. CRITICAL: You must strictly preserve the input pet's original facial features, expression, fur colors, markings, spot patterns, ear shape, and pose. Do not change the animal's physical appearance. Aesthetic: High-energy Western cartoon style, emphasizing confident character design and bold expressions. The pet has large, expressive, lively eyes, a cheerful and confident grin. The fur texture is simplified into clean, flowing shapes. Style: Clean, confident black linework of varying weights (thicker for the silhouette, thinner for details). The color palette is saturated and vibrant, utilizing cel-shading for clear dimension and shadows. A distinct white sticker border outline around the character. Background: Solid pure white. 1:1 square aspect ratio.",
+    "hypebeast": "A stylish vector illustration of the EXACT same pet from the input image. CRITICAL: You must strictly preserve the input pet's original facial features, expression, fur colors, markings, spot patterns, ear shape, and pose. Do not change the animal's physical appearance. Aesthetic: Urban 'Hypebeast' style, emphasizing modern streetwear trends and a cool, confident attitude. The pet is wearing an oversized, padded puffer jacket in a vibrant color, complemented by a heavy, gold link chain collar with a stylized 'D' pendant. A 'hype' brand beanie is set coolly on its head. The expression is slightly aloof or tough, matching a standard streetwise portrait. Style: Clean, bold black linework of varying weights. The color palette is high-energy, contrasting primary colors (like red or yellow) with black and gold. Flat, clean cel-shading provides dimension. A distinct white sticker border outline around the character. Background: Solid pure white. 1:1 square aspect ratio."
 }
+
+def process_and_compress_image(image_data: bytes, max_size=(1024, 1024), quality=80) -> str:
+    """Resizes and compresses the image to reduce upload payload size to Fal.ai."""
+    input_image = Image.open(io.BytesIO(image_data))
+    
+    # Auto-orient based on EXIF to prevent rotated images
+    input_image = ImageOps.exif_transpose(input_image)
+
+    # 1. Resize image if it exceeds max_size (maintains aspect ratio)
+    # This prevents sending massive 4K photos to the API, heavily cutting network time
+    resample_filter = Image.Resampling.LANCZOS if hasattr(Image, 'Resampling') else Image.LANCZOS
+    input_image.thumbnail(max_size, resample_filter)
+
+    buffered = io.BytesIO()
+    if input_image.mode == "RGBA":
+        bg = Image.new("RGB", input_image.size, (255, 255, 255))
+        bg.paste(input_image, mask=input_image.split()[3])
+        input_image = bg
+    else:
+        input_image = input_image.convert("RGB")
+
+    # 2. Save with moderate compression and optimization
+    input_image.save(buffered, format="JPEG", quality=quality, optimize=True)
+    img_str = base64.b64encode(buffered.getvalue()).decode("utf-8")
+    return f"data:image/jpeg;base64,{img_str}"
 
 @app.get("/")
 def read_root():
@@ -50,20 +75,8 @@ async def process_image(
     pet_type: str = Form("dog"),
 ):
     image_data = await file.read()
-    input_image = Image.open(io.BytesIO(image_data))
-
-    # Convert to base64 data URI
-    buffered = io.BytesIO()
-    if input_image.mode == "RGBA":
-        bg = Image.new("RGB", input_image.size, (255, 255, 255))
-        bg.paste(input_image, mask=input_image.split()[3])
-        input_image = bg
-    else:
-        input_image = input_image.convert("RGB")
-
-    input_image.save(buffered, format="JPEG")
-    img_str = base64.b64encode(buffered.getvalue()).decode("utf-8")
-    data_uri = f"data:image/jpeg;base64,{img_str}"
+    # Compress and resize before encoding
+    data_uri = process_and_compress_image(image_data)
 
     final_prompt = PROMPTS.get(style, PROMPTS["tactical"])
 
@@ -111,19 +124,8 @@ async def process_image_stream(
 
         yield send_event("uploading", "Uploading image to AI generation...", 20)
 
-        input_image = Image.open(io.BytesIO(image_data))
-
-        buffered = io.BytesIO()
-        if input_image.mode == "RGBA":
-            bg = Image.new("RGB", input_image.size, (255, 255, 255))
-            bg.paste(input_image, mask=input_image.split()[3])
-            input_image = bg
-        else:
-            input_image = input_image.convert("RGB")
-            
-        input_image.save(buffered, format="JPEG")
-        img_str = base64.b64encode(buffered.getvalue()).decode("utf-8")
-        data_uri = f"data:image/jpeg;base64,{img_str}"
+        # Compress and resize before encoding
+        data_uri = process_and_compress_image(image_data)
 
         final_prompt = PROMPTS.get(style, PROMPTS["tactical"])
         
