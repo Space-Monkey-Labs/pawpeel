@@ -10,5 +10,5 @@ RUN pip install --no-cache-dir -r requirements.txt
 # Copy the rest of the application
 COPY backend/ .
 
-# Railway automatically provides the PORT environment variable
-CMD uvicorn main:app --host 0.0.0.0 --port $PORT
+# Run the app directly, avoiding shell string literal port parsing errors
+CMD ["python", "backend/main.py"]
