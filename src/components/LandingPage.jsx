@@ -1,5 +1,6 @@
-import React from 'react';
-import { Heart, Star, Sparkles, MessageCircle, Mail, Share2, PlusCircle, Check, Droplets, Sun, Moon } from 'lucide-react';
+import React, { useState } from 'react';
+import { Heart, Star, Sparkles, MessageCircle, Mail, Share2, PlusCircle, Check, Droplets, Sun, Moon, Copy } from 'lucide-react';
+import ContactModal from './ContactModal';
 
 const STYLE_CARDS = [
   {
@@ -76,6 +77,36 @@ const STEPS = [
 ];
 
 const LandingPage = ({ onStart, darkMode, toggleDarkMode, onNavigate }) => {
+  const [showContact, setShowContact] = useState(false);
+  const [toast, setToast] = useState(null);
+
+  const showToast = (msg) => {
+    setToast(msg);
+    setTimeout(() => setToast(null), 2500);
+  };
+
+  const handleShare = async () => {
+    const shareData = {
+      title: 'PawPeel – Turn your pets into stickers!',
+      text: 'Check out PawPeel! Upload a photo of your pet and get custom vinyl stickers. 🐾',
+      url: window.location.href,
+    };
+    if (navigator.share) {
+      try {
+        await navigator.share(shareData);
+      } catch (err) {
+        if (err.name !== 'AbortError') showToast('Could not share.');
+      }
+    } else {
+      try {
+        await navigator.clipboard.writeText(window.location.href);
+        showToast('Link copied to clipboard! 🔗');
+      } catch {
+        showToast('Copy this link: ' + window.location.href);
+      }
+    }
+  };
+
   return (
     <div className="text-slate-900 dark:text-slate-100 font-sans transition-colors duration-300 relative overflow-x-hidden min-h-screen">
       <div className="fixed inset-0 bg-grid pointer-events-none z-0"></div>
@@ -149,7 +180,7 @@ const LandingPage = ({ onStart, darkMode, toggleDarkMode, onNavigate }) => {
           </div>
           <div className="mt-8 flex flex-wrap items-center justify-center gap-4 text-slate-900 dark:text-slate-100 text-xs font-black uppercase">
             <span className="flex items-center gap-1 bg-white dark:bg-slate-800 px-4 py-2 border-4 border-black rounded-full">
-              <Check className="w-4 h-4" /> Vinyl
+              <Check className="w-4 h-4" /> Glossy Vinyl
             </span>
             <span className="flex items-center gap-1 bg-white dark:bg-slate-800 px-4 py-2 border-4 border-black rounded-full">
               <Droplets className="w-4 h-4" /> Waterproof
@@ -174,9 +205,6 @@ const LandingPage = ({ onStart, darkMode, toggleDarkMode, onNavigate }) => {
                     src={style.img}
                     loading="lazy"
                   />
-                  <div className={`absolute top-2 right-2 ${style.iconBgClass} p-2 rounded-full border-4 border-black`}>
-                    {style.icon}
-                  </div>
                 </div>
                 <div className="text-center pb-1">
                   <h3 className={`font-display font-black text-xl ${style.textClass} uppercase tracking-tight`}>{style.name}</h3>
@@ -238,15 +266,23 @@ const LandingPage = ({ onStart, darkMode, toggleDarkMode, onNavigate }) => {
           </div>
         </section>
 
+        {/* Toast notification */}
+        {toast && (
+          <div className="fixed bottom-32 left-1/2 -translate-x-1/2 z-[100] bg-black text-white text-sm font-black px-5 py-3 rounded-full border-2 border-white shadow-hard flex items-center gap-2 whitespace-nowrap animate-fade-in">
+            <Check className="w-4 h-4 text-secondary" />
+            {toast}
+          </div>
+        )}
+
         <footer className="text-center py-12 border-t-4 border-black bg-white dark:bg-slate-900 -mx-6 px-6 relative">
           <div className="flex justify-center gap-6 mb-10">
-            <a className="w-14 h-14 bg-white dark:bg-slate-800 border-4 border-black rounded-2xl flex items-center justify-center hover:bg-secondary shadow-hard transition-all active:translate-y-1 active:shadow-none text-slate-900 dark:text-slate-100" href="#">
+            <button onClick={handleShare} className="w-14 h-14 bg-white dark:bg-slate-800 border-4 border-black rounded-2xl flex items-center justify-center hover:bg-secondary shadow-hard transition-all active:translate-y-1 active:shadow-none text-slate-900 dark:text-slate-100">
               <Share2 className="w-8 h-8" />
-            </a>
-            <a className="w-14 h-14 bg-white dark:bg-slate-800 border-4 border-black rounded-2xl flex items-center justify-center hover:bg-secondary shadow-hard transition-all active:translate-y-1 active:shadow-none text-slate-900 dark:text-slate-100" href="#">
+            </button>
+            <button onClick={() => setShowContact(true)} className="w-14 h-14 bg-white dark:bg-slate-800 border-4 border-black rounded-2xl flex items-center justify-center hover:bg-secondary shadow-hard transition-all active:translate-y-1 active:shadow-none text-slate-900 dark:text-slate-100">
               <MessageCircle className="w-8 h-8" />
-            </a>
-            <a className="w-14 h-14 bg-white dark:bg-slate-800 border-4 border-black rounded-2xl flex items-center justify-center hover:bg-secondary shadow-hard transition-all active:translate-y-1 active:shadow-none text-slate-900 dark:text-slate-100" href="#">
+            </button>
+            <a className="w-14 h-14 bg-white dark:bg-slate-800 border-4 border-black rounded-2xl flex items-center justify-center hover:bg-secondary shadow-hard transition-all active:translate-y-1 active:shadow-none text-slate-900 dark:text-slate-100" href="mailto:official@pawpeel.com?subject=PawPeel%20Support">
               <Mail className="w-8 h-8" />
             </a>
           </div>
@@ -277,6 +313,8 @@ const LandingPage = ({ onStart, darkMode, toggleDarkMode, onNavigate }) => {
       <div className="fixed top-1/2 left-4 w-5 h-5 rounded-sm bg-primary border-2 border-black rotate-12 pointer-events-none z-0"></div>
       <div className="fixed bottom-1/4 right-6 w-4 h-4 rounded-full bg-accent border-2 border-black -rotate-12 pointer-events-none z-0"></div>
       <div className="fixed top-20 left-1/4 w-3 h-3 rounded-full bg-kawaii border-2 border-black pointer-events-none z-0"></div>
+
+      {showContact && <ContactModal onClose={() => setShowContact(false)} />}
     </div>
   );
 };

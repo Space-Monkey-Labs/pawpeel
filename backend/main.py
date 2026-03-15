@@ -68,6 +68,39 @@ def process_and_compress_image(image_data: bytes, max_size=(1024, 1024), quality
 def read_root():
     return {"status": "ok", "message": "Backend is running and ready for generation!"}
 
+# --- Contact Form -> Telegram ---
+from pydantic import BaseModel
+
+class ContactMessage(BaseModel):
+    name: str
+    email: str
+    message: str
+
+@app.post("/contact")
+async def send_contact(payload: ContactMessage):
+    token = os.getenv("TELEGRAM_BOT_TOKEN")
+    chat_id = os.getenv("TELEGRAM_CHAT_ID")
+    if not token or not chat_id:
+        return {"ok": False, "error": "Telegram not configured"}
+
+    text = (
+        f"📬 *New PawPeel Message*\n\n"
+        f"👤 *Name:* {payload.name}\n"
+        f"✉️ *Email:* {payload.email}\n\n"
+        f"💬 *Message:*\n{payload.message}"
+    )
+    try:
+        resp = requests.post(
+            f"https://api.telegram.org/bot{token}/sendMessage",
+            json={"chat_id": chat_id, "text": text, "parse_mode": "Markdown"},
+            timeout=10,
+        )
+        resp.raise_for_status()
+        return {"ok": True}
+    except Exception as e:
+        print(f"Telegram send failed: {e}")
+        return {"ok": False, "error": str(e)}
+
 @app.post("/process-image")
 async def process_image(
     file: UploadFile = File(...),
