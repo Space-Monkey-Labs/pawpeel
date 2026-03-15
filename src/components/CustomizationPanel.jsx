@@ -10,10 +10,9 @@ const CustomizationPanel = ({
   setCustomization
 }) => {
   const sizes = [
-    { id: 'small', name: 'Small', size: '2" × 2"', price: '$3.99' },
-    { id: 'medium', name: 'Medium', size: '3" × 3"', price: '$5.99' },
-    { id: 'large', name: 'Large', size: '4" × 4"', price: '$7.99' },
-    { id: 'xl', name: 'Extra Large', size: '5" × 5"', price: '$9.99' }
+    { id: 'small', name: 'Small', size: '3" × 3"', price: '$7.99' },
+    { id: 'medium', name: 'Medium', size: '4" × 4"', price: '$8.99' },
+    { id: 'large', name: 'Large', size: '5.5" × 5.5"', price: '$11.99' }
   ]
 
   const outlineWidths = [
@@ -117,9 +116,8 @@ const CustomizationPanel = ({
                         backgroundColors.find(bg => bg.id === customization.backgroundColor)?.color || 'transparent',
                       transform: `
                         scale(${
-                        (customization.size === 'small' ? 0.8 :
-                          customization.size === 'medium' ? 0.9 :
-                            customization.size === 'large' ? 1.0 : 1.1) * (customization.scale || 1)
+                        (customization.size === 'small' ? 0.9 :
+                          customization.size === 'medium' ? 1.0 : 1.1) * (customization.scale || 1)
                         })
                         rotate(${customization.rotation || 0}deg)
                       `
@@ -187,124 +185,7 @@ const CustomizationPanel = ({
             </div>
           </div>
 
-          {/* Outline Width */}
-          <div>
-            <div className="flex items-center gap-2 mb-4">
-              <h3 className="text-xl font-display font-black text-slate-900 dark:text-white uppercase">Outline Thickness</h3>
-            </div>
-            <div className="flex gap-2">
-              {outlineWidths.map((outline) => (
-                <button
-                  key={outline.value}
-                  onClick={() => handleOutlineChange(outline.value)}
-                  className={`
-                    flex-1 h-14 rounded-lg border-4 transition-all flex items-center justify-center relative
-                    ${customization.outlineWidth === outline.value
-                      ? 'border-black bg-primary/20 shadow-hard -translate-y-1'
-                      : 'border-slate-200 dark:border-slate-700 hover:border-black'
-                    }
-                  `}
-                  title={outline.label}
-                >
-                  <div
-                    className={`rounded-full bg-black ${customization.outlineWidth === outline.value ? 'bg-primary' : ''}`}
-                    style={{
-                      width: `${Math.max(4, outline.value * 4 + 4)}px`,
-                      height: `${Math.max(4, outline.value * 4 + 4)}px`
-                    }}
-                  />
-                </button>
-              ))}
-            </div>
-            <div className="text-center mt-2 font-bold text-sm text-slate-500 uppercase">
-              {outlineWidths.find(o => o.value === customization.outlineWidth)?.label}
-            </div>
-          </div>
 
-          {/* Background Color */}
-          <div>
-            <div className="flex items-center gap-2 mb-4">
-              <div className="w-8 h-8 bg-kawaii border-2 border-black rounded-full flex items-center justify-center">
-                <Palette className="w-4 h-4 text-white" />
-              </div>
-              <h3 className="text-xl font-display font-black text-slate-900 dark:text-white uppercase">Background</h3>
-            </div>
-            <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
-              {backgroundColors.map((bg) => (
-                <button
-                  key={bg.id}
-                  onClick={() => handleBackgroundChange(bg)}
-                  className={`
-                    aspect-square rounded-xl border-4 transition-all flex items-center justify-center relative
-                    ${customization.backgroundColor === bg.id
-                      ? 'border-black shadow-hard scale-110 z-10'
-                      : 'border-slate-200 dark:border-slate-700 hover:border-slate-400'
-                    }
-                  `}
-                  title={bg.name}
-                >
-                  <div
-                    className="w-full h-full rounded-lg"
-                    style={{
-                      backgroundColor: bg.color || '#fff',
-                      backgroundImage: bg.pattern === 'checker' ?
-                        'linear-gradient(45deg, #eee 25%, transparent 25%), linear-gradient(-45deg, #eee 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #eee 75%), linear-gradient(-45deg, transparent 75%, #eee 75%)' : 'none',
-                      backgroundSize: bg.pattern === 'checker' ? '8px 8px' : 'auto',
-                      backgroundPosition: bg.pattern === 'checker' ? '0 0, 0 4px, 4px -4px, -4px 0px' : 'auto'
-                    }}
-                  />
-                  {customization.backgroundColor === bg.id && (
-                    <div className="absolute inset-0 flex items-center justify-center">
-                      <Check className={`w-6 h-6 ${bg.id === 'black' ? 'text-white' : 'text-black'} stroke-[3]`} />
-                    </div>
-                  )}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Position & Transform */}
-          <div>
-            <div className="flex items-center gap-2 mb-4">
-              <h3 className="text-xl font-display font-black text-slate-900 dark:text-white uppercase">Adjust Image</h3>
-            </div>
-
-            <div className="bg-slate-50 dark:bg-slate-800 p-6 rounded-xl border-4 border-slate-200 dark:border-slate-700 space-y-6">
-              {/* Scale Slider */}
-              <div>
-                <div className="flex justify-between mb-2 font-bold text-slate-700 dark:text-slate-300">
-                  <span>Zoom</span>
-                  <span>{Math.round((customization.scale || 1) * 100)}%</span>
-                </div>
-                <input
-                  type="range"
-                  min="0.5"
-                  max="2"
-                  step="0.05"
-                  value={customization.scale || 1}
-                  onChange={handleScaleChange}
-                  className="w-full h-3 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-primary"
-                />
-              </div>
-
-              {/* Rotation Slider */}
-              <div>
-                <div className="flex justify-between mb-2 font-bold text-slate-700 dark:text-slate-300">
-                  <span>Rotate</span>
-                  <span>{customization.rotation || 0}°</span>
-                </div>
-                <input
-                  type="range"
-                  min="-180"
-                  max="180"
-                  step="1"
-                  value={customization.rotation || 0}
-                  onChange={handleRotationChange}
-                  className="w-full h-3 bg-slate-200 rounded-lg appearance-none cursor-pointer accent-primary"
-                />
-              </div>
-            </div>
-          </div>
         </div>
       </div>
 

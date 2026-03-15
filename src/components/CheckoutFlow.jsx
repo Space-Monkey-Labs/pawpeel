@@ -9,7 +9,6 @@ const CheckoutFlow = ({
   customization
 }) => {
   const [quantity, setQuantity] = useState(1)
-  const [finish, setFinish] = useState('matte')
   const [shipping, setShipping] = useState('standard')
   const [isProcessing, setIsProcessing] = useState(false)
   const [orderComplete, setOrderComplete] = useState(null)
@@ -32,28 +31,31 @@ const CheckoutFlow = ({
   const isFormValid = Object.values(shippingDetails).every(val => val.trim() !== '')
 
   const sizes = [
-    { id: 'small', name: 'Small', size: '2" × 2"', price: 3.99 },
-    { id: 'medium', name: 'Medium', size: '3" × 3"', price: 5.99 },
-    { id: 'large', name: 'Large', size: '4" × 4"', price: 7.99 },
-    { id: 'xl', name: 'Extra Large', size: '5" × 5"', price: 9.99 }
-  ]
-
-  const finishes = [
-    { id: 'matte', name: 'Matte', description: 'No-glare finish, premium feel', price: 0 },
-    { id: 'glossy', name: 'Glossy', description: 'Shiny finish, vibrant colors', price: 0.50 },
-    { id: 'holographic', name: 'Holographic', description: 'Rainbow shimmer effect', price: 1.50 }
+    { id: 'small', name: 'Small', size: '3" × 3"', price: 7.99 },
+    { id: 'medium', name: 'Medium', size: '4" × 4"', price: 8.99 },
+    { id: 'large', name: 'Large', size: '5.5" × 5.5"', price: 11.99 }
   ]
 
   const shippingOptions = [
-    { id: 'standard', name: 'Standard', time: '5-7 business days', price: 3.99 },
+    { id: 'standard', name: 'Standard', time: '5-7 business days', price: 4.29 },
     { id: 'express', name: 'Express', time: '2-3 business days', price: 7.99 },
     { id: 'overnight', name: 'Overnight', time: 'Next business day', price: 15.99 }
   ]
 
-  const basePrice = sizes.find(s => s.id === customization.size)?.price || 5.99
-  const finishPrice = finishes.find(f => f.id === finish)?.price || 0
-  const shippingPrice = shippingOptions.find(s => s.id === shipping)?.price || 3.99
-  const subtotal = (basePrice + finishPrice) * quantity
+  const getDiscountPercent = (qty) => {
+    if (qty >= 5) return 0.25;
+    if (qty >= 3) return 0.15;
+    if (qty >= 2) return 0.05;
+    return 0;
+  }
+
+  const basePrice = sizes.find(s => s.id === customization.size)?.price || 7.99
+  const shippingPrice = shippingOptions.find(s => s.id === shipping)?.price || 4.29
+  
+  const discountPercent = getDiscountPercent(quantity)
+  const subtotalBeforeDiscount = basePrice * quantity
+  const discountAmount = subtotalBeforeDiscount * discountPercent
+  const subtotal = subtotalBeforeDiscount - discountAmount
   const total = subtotal + shippingPrice
 
   const handleQuantityChange = (change) => {
@@ -66,7 +68,7 @@ const CheckoutFlow = ({
 
     // Simulate API call
     const result = await processOrder({
-      items: [{ size: customization.size, finish, quantity }],
+      items: [{ size: customization.size, quantity }],
       shipping: shippingDetails,
       total: total
     })
@@ -137,9 +139,6 @@ const CheckoutFlow = ({
                     <span className="bg-slate-100 dark:bg-slate-600 px-2 py-0.5 rounded-md text-xs font-bold uppercase tracking-wide border border-slate-300 dark:border-slate-500">
                       {sizes.find(s => s.id === customization.size)?.size}
                     </span>
-                    <span className="bg-slate-100 dark:bg-slate-600 px-2 py-0.5 rounded-md text-xs font-bold uppercase tracking-wide border border-slate-300 dark:border-slate-500">
-                      {finishes.find(f => f.id === finish)?.name}
-                    </span>
                   </div>
                 </div>
               </div>
@@ -149,16 +148,16 @@ const CheckoutFlow = ({
                   <span>Base price</span>
                   <span>${basePrice.toFixed(2)}</span>
                 </div>
-                {finishPrice > 0 && (
-                  <div className="flex justify-between text-sm font-bold text-slate-600 dark:text-slate-300 mb-1">
-                    <span>Finish upgrade</span>
-                    <span>+${finishPrice.toFixed(2)}</span>
-                  </div>
-                )}
                 <div className="flex justify-between text-sm font-bold text-slate-600 dark:text-slate-300 mb-1">
                   <span>Quantity</span>
                   <span>×{quantity}</span>
                 </div>
+                {discountAmount > 0 && (
+                  <div className="flex justify-between text-sm font-bold text-green-600 dark:text-green-400 mb-1">
+                    <span>Bundle Discount ({(discountPercent * 100).toFixed(0)}%)</span>
+                    <span>-${discountAmount.toFixed(2)}</span>
+                  </div>
+                )}
                 <div className="flex justify-between font-display font-black text-xl pt-2 border-t-2 border-slate-200 dark:border-slate-600 mt-2 text-slate-900 dark:text-white">
                   <span>Subtotal</span>
                   <span>${subtotal.toFixed(2)}</span>
@@ -185,45 +184,14 @@ const CheckoutFlow = ({
                 <Plus className="w-5 h-5 font-bold" />
               </button>
               <div className="bg-secondary px-3 py-1 rounded-full border-2 border-black text-xs font-black uppercase shadow-sm rotate-2">
-                {quantity >= 6 ? '10% OFF APPLIED!' : 'Buy 6+ Save 10%'}
+                {quantity >= 5 ? '25% OFF APPLIED!' : 
+                 quantity >= 3 ? '15% OFF APPLIED!' :
+                 quantity >= 2 ? '5% OFF APPLIED!' : 'Buy 2+ Save More'}
               </div>
             </div>
           </div>
 
-          {/* Finish Options */}
-          <div>
-            <h3 className="text-xl font-display font-black text-slate-900 dark:text-white uppercase mb-4">Finish</h3>
-            <div className="space-y-3">
-              {finishes.map((finishOption) => (
-                <button
-                  key={finishOption.id}
-                  onClick={() => setFinish(finishOption.id)}
-                  className={`
-                    w-full p-4 rounded-xl border-4 text-left transition-all relative
-                    ${finish === finishOption.id
-                      ? 'border-black bg-white dark:bg-slate-700 shadow-hard z-10'
-                      : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:border-black'
-                    }
-                  `}
-                >
-                  <div className="flex justify-between items-center">
-                    <div className="flex items-center gap-3">
-                      <div className={`w-6 h-6 rounded-full border-2 border-black flex items-center justify-center ${finish === finishOption.id ? 'bg-primary' : 'bg-transparent'}`}>
-                        {finish === finishOption.id && <div className="w-2 h-2 bg-white rounded-full"></div>}
-                      </div>
-                      <div>
-                        <div className="font-display font-bold text-slate-900 dark:text-white">{finishOption.name}</div>
-                        <div className="text-sm font-medium text-slate-500">{finishOption.description}</div>
-                      </div>
-                    </div>
-                    <div className="text-sm font-black bg-slate-100 dark:bg-slate-600 px-2 py-1 rounded-md">
-                      {finishOption.price > 0 ? `+$${finishOption.price.toFixed(2)}` : 'Included'}
-                    </div>
-                  </div>
-                </button>
-              ))}
-            </div>
-          </div>
+
         </div>
 
         {/* Shipping & Payment */}
