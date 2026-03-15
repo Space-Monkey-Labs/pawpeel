@@ -169,24 +169,74 @@ const CheckoutFlow = ({
           {/* Quantity */}
           <div>
             <h3 className="text-xl font-display font-black text-slate-900 dark:text-white uppercase mb-4">Quantity</h3>
-            <div className="flex items-center space-x-4">
-              <button
-                onClick={() => handleQuantityChange(-1)}
-                className="w-12 h-12 rounded-full border-4 border-black bg-white dark:bg-slate-700 flex items-center justify-center hover:bg-slate-50 dark:hover:bg-slate-600 shadow-hard active:shadow-none active:translate-y-1 transition-all"
-              >
-                <Minus className="w-5 h-5 font-bold" />
-              </button>
-              <span className="text-2xl font-display font-black w-12 text-center text-slate-900 dark:text-white">{quantity}</span>
-              <button
-                onClick={() => handleQuantityChange(1)}
-                className="w-12 h-12 rounded-full border-4 border-black bg-white dark:bg-slate-700 flex items-center justify-center hover:bg-slate-50 dark:hover:bg-slate-600 shadow-hard active:shadow-none active:translate-y-1 transition-all"
-              >
-                <Plus className="w-5 h-5 font-bold" />
-              </button>
-              <div className="bg-secondary px-3 py-1 rounded-full border-2 border-black text-xs font-black uppercase shadow-sm rotate-2">
-                {quantity >= 5 ? '25% OFF APPLIED!' : 
-                 quantity >= 3 ? '15% OFF APPLIED!' :
-                 quantity >= 2 ? '5% OFF APPLIED!' : 'Buy 2+ Save More'}
+            
+            <div className="flex flex-col gap-5">
+              <div className="flex items-center space-x-4">
+                <button
+                  onClick={() => handleQuantityChange(-1)}
+                  className="w-12 h-12 rounded-full border-4 border-black bg-white dark:bg-slate-700 flex items-center justify-center hover:bg-slate-50 dark:hover:bg-slate-600 shadow-hard active:shadow-none active:translate-y-1 transition-all"
+                >
+                  <Minus className="w-5 h-5 font-bold" />
+                </button>
+                <span className="text-2xl font-display font-black w-12 text-center text-slate-900 dark:text-white">{quantity}</span>
+                <button
+                  onClick={() => handleQuantityChange(1)}
+                  className="w-12 h-12 rounded-full border-4 border-black bg-white dark:bg-slate-700 flex items-center justify-center hover:bg-slate-50 dark:hover:bg-slate-600 shadow-hard active:shadow-none active:translate-y-1 transition-all"
+                >
+                  <Plus className="w-5 h-5 font-bold" />
+                </button>
+                
+                {quantity === 1 && (
+                  <div className="bg-secondary px-3 py-1 rounded-full border-2 border-black text-xs font-black uppercase shadow-sm rotate-2">
+                    Buy 2+ Save More
+                  </div>
+                )}
+                {quantity >= 2 && quantity < 3 && (
+                  <div className="bg-green-300 px-3 py-1 rounded-full border-2 border-black text-xs font-black uppercase shadow-sm rotate-2">
+                    5% OFF APPLIED!
+                  </div>
+                )}
+                {quantity >= 3 && quantity < 5 && (
+                  <div className="bg-green-400 px-3 py-1 rounded-full border-2 border-black text-xs font-black uppercase shadow-sm rotate-2">
+                    15% OFF APPLIED!
+                  </div>
+                )}
+                {quantity >= 5 && (
+                  <div className="bg-green-500 text-white px-3 py-1 rounded-full border-2 border-black text-xs font-black uppercase shadow-sm rotate-2">
+                    25% OFF MAX SAVINGS!
+                  </div>
+                )}
+              </div>
+
+              {/* Bundle Shortcuts */}
+              <div className="grid grid-cols-3 gap-3">
+                <button 
+                  onClick={() => setQuantity(2)}
+                  className={`flex flex-col items-center p-3 rounded-xl border-4 transition-all cursor-pointer ${quantity === 2 ? 'border-black bg-white dark:bg-slate-700 shadow-hard -translate-y-1' : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:border-black hover:-translate-y-1'}`}
+                >
+                  <span className="font-display font-black text-lg text-slate-900 dark:text-white">2 Pack</span>
+                  <span className="text-sm font-bold text-green-600 dark:text-green-400 mt-1">Save 5%</span>
+                </button>
+                <button 
+                  onClick={() => setQuantity(3)}
+                  className={`flex flex-col items-center p-3 rounded-xl border-4 transition-all cursor-pointer relative overflow-hidden ${quantity >= 3 && quantity < 5 ? 'border-black bg-white dark:bg-slate-700 shadow-hard -translate-y-1' : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:border-black hover:-translate-y-1'}`}
+                >
+                  <div className="absolute top-0 right-0 bg-secondary text-black text-[9px] font-black uppercase px-2 py-0.5 rounded-bl-lg border-b-2 border-l-2 border-black">
+                    Popular
+                  </div>
+                  <span className="font-display font-black text-lg text-slate-900 dark:text-white">3 Pack</span>
+                  <span className="text-sm font-bold text-green-600 dark:text-green-400 mt-1">Save 15%</span>
+                </button>
+                <button 
+                  onClick={() => setQuantity(Math.max(5, quantity >= 5 ? quantity : 5))}
+                  className={`flex flex-col items-center p-3 rounded-xl border-4 transition-all cursor-pointer relative overflow-hidden ${quantity >= 5 ? 'border-black bg-primary/10 shadow-hard -translate-y-1' : 'border-slate-200 dark:border-slate-700 bg-primary/5 hover:bg-primary/10 hover:border-black hover:-translate-y-1'}`}
+                >
+                  <div className="absolute top-0 right-0 bg-primary text-white text-[9px] font-black uppercase px-2 py-0.5 rounded-bl-lg border-b-2 border-l-2 border-black">
+                    Best Deal
+                  </div>
+                  <span className="font-display font-black text-lg text-slate-900 dark:text-white">5+ Pack</span>
+                  <span className="text-sm font-bold text-green-600 dark:text-green-400 mt-1">Save 25%</span>
+                </button>
               </div>
             </div>
           </div>
