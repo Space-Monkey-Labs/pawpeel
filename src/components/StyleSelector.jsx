@@ -56,6 +56,18 @@ const StyleSelector = ({ onNext, onBack, uploadedImage, setUploadedImage, select
       rot: '-rotate-1',
       previewImage: '/images/styles/tactical-preview.png',
       preview: 'Tactical vest, helmet, and equipment'
+    },
+    {
+      id: 'test_bypass',
+      name: 'Test (Bypass API)',
+      description: 'Bypasses image generation to save credits for local testing',
+      icon: Loader2,
+      color: 'bg-slate-100',
+      textColor: 'text-slate-600',
+      iconBg: 'bg-slate-200',
+      rot: 'rotate-0',
+      previewImage: null,
+      preview: 'Returns the original image without Fal.ai'
     }
   ]
 

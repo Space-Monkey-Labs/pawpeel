@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Heart, Star, Sparkles, MessageCircle, Mail, Share2, PlusCircle, Check, Droplets, Sun, Moon, Copy } from 'lucide-react';
+import { Heart, Star, Sparkles, MessageCircle, Mail, Share2, PlusCircle, Check, Droplets, Sun, Moon, Copy, ChevronLeft, ChevronRight } from 'lucide-react';
 import ContactModal from './ContactModal';
 
 const STYLE_CARDS = [
@@ -49,6 +49,63 @@ const STYLE_CARDS = [
   }
 ];
 
+const REVIEWS = [
+  {
+    name: 'Sarah & Milo',
+    img: '/images/sarah-milo.png',
+    stars: 5,
+    text: '"I ordered the Kawaii stickers of my cat, Milo. The quality is unreal! They look so good on my bottle."',
+    tag: 'HAPPY CUSTOMER!',
+    tagColor: 'bg-secondary',
+    rotate: '-rotate-1',
+  },
+  {
+    name: 'Jake & Buddy',
+    img: '/images/jake-buddy.png',
+    stars: 5,
+    text: '"Buddy\'s Tactical sticker is straight-up the coolest thing I own. My coworkers keep asking where I got it!"',
+    tag: 'OBSESSED! 🔥',
+    tagColor: 'bg-primary',
+    rotate: 'rotate-1',
+  },
+  {
+    name: 'Emma & Whiskers',
+    img: '/images/emma-whiskers.png',
+    stars: 5,
+    text: '"My orange tabby looks SO cute as a Kawaii sticker. I stuck one on my laptop and one on my phone case!"',
+    tag: 'CAT MOM APPROVED',
+    tagColor: 'bg-kawaii',
+    rotate: '-rotate-2',
+  },
+  {
+    name: 'Marcus & Luna',
+    img: '/images/marcus-luna.png',
+    stars: 5,
+    text: '"Luna\'s Hypebeast sticker is dripping in swag. The detail on the little puffer jacket had me dying! 10/10."',
+    tag: 'CERTIFIED DRIP 💧',
+    tagColor: 'bg-accent',
+    rotate: 'rotate-2',
+  },
+  {
+    name: 'Olivia & Snowball',
+    img: '/images/olivia-snowball.png',
+    stars: 4,
+    text: '"Snowball\'s Cartoon sticker is adorable. The colors are so vibrant and it\'s been on my water bottle for months, still perfect!"',
+    tag: 'SO WORTH IT ✨',
+    tagColor: 'bg-secondary',
+    rotate: '-rotate-1',
+  },
+  {
+    name: 'Alex & Pepper',
+    img: '/images/alex-pepper.png',
+    stars: 5,
+    text: '"Pepper\'s tuxedo markings came out perfectly in the Tactical style. Even my friends want stickers of their pets now!"',
+    tag: 'TOTAL GAME CHANGER',
+    tagColor: 'bg-primary',
+    rotate: 'rotate-1',
+  },
+];
+
 const STEPS = [
   {
     number: 1,
@@ -79,6 +136,10 @@ const STEPS = [
 const LandingPage = ({ onStart, darkMode, toggleDarkMode, onNavigate }) => {
   const [showContact, setShowContact] = useState(false);
   const [toast, setToast] = useState(null);
+  const [reviewIdx, setReviewIdx] = useState(0);
+
+  const prevReview = () => setReviewIdx((i) => (i - 1 + REVIEWS.length) % REVIEWS.length);
+  const nextReview = () => setReviewIdx((i) => (i + 1) % REVIEWS.length);
 
   const showToast = (msg) => {
     setToast(msg);
@@ -236,32 +297,88 @@ const LandingPage = ({ onStart, darkMode, toggleDarkMode, onNavigate }) => {
           </div>
         </section>
 
-        {/* Testimonial */}
+        {/* Reviews Carousel */}
         <section className="mb-16">
-          <div className="relative bg-white dark:bg-slate-800 p-8 rounded-sticker border-4 border-black shadow-hard">
-            <div className="absolute -top-6 left-6 bg-secondary text-slate-900 border-4 border-black px-5 py-2 rounded-full font-black text-sm rotate-[-4deg] shadow-hard">
-              HAPPY CUSTOMER!
-            </div>
-            <p className="text-xl font-black text-slate-800 dark:text-slate-100 mb-8 leading-tight italic">
-              "I ordered the Kawaii stickers of my cat, Milo. The quality is unreal! They look so good on my bottle."
-            </p>
-            <div className="flex items-center gap-4">
-              <div className="w-16 h-16 border-4 border-black rounded-full overflow-hidden rotate-6 shadow-hard">
-                <img
-                  alt="Sarah"
-                  className="w-full h-full object-cover"
-                  src="/images/sarah-milo.png"
-                  loading="lazy"
-                />
-              </div>
-              <div>
-                <p className="font-display font-black text-xl text-slate-900 dark:text-slate-100">Sarah & Milo</p>
-                <div className="flex text-secondary">
-                  {[1, 2, 3, 4, 5].map((i) => (
-                    <Star key={i} className="w-6 h-6 fill-current drop-shadow-[1px_1px_0_#000]" />
-                  ))}
+          <div className="flex items-center justify-center gap-4 mb-12">
+            <span className="w-10 h-2 bg-black rounded-full"></span>
+            <h2 className="font-display text-3xl font-black uppercase italic text-slate-900 dark:text-white">What They Say</h2>
+            <span className="w-10 h-2 bg-black rounded-full"></span>
+          </div>
+
+          {/* Carousel wrapper */}
+          <div className="relative">
+            {/* Arrow buttons */}
+            <button
+              onClick={prevReview}
+              className="absolute -left-4 top-1/2 -translate-y-1/2 z-20 w-12 h-12 bg-white dark:bg-slate-800 border-4 border-black rounded-full flex items-center justify-center shadow-hard hover:bg-secondary transition-colors active:translate-y-[calc(-50%+2px)] active:shadow-none"
+              aria-label="Previous review"
+            >
+              <ChevronLeft className="w-6 h-6 text-slate-900 dark:text-slate-100" />
+            </button>
+            <button
+              onClick={nextReview}
+              className="absolute -right-4 top-1/2 -translate-y-1/2 z-20 w-12 h-12 bg-white dark:bg-slate-800 border-4 border-black rounded-full flex items-center justify-center shadow-hard hover:bg-secondary transition-colors active:translate-y-[calc(-50%+2px)] active:shadow-none"
+              aria-label="Next review"
+            >
+              <ChevronRight className="w-6 h-6 text-slate-900 dark:text-slate-100" />
+            </button>
+
+            {/* Cards */}
+            <div className="pt-8 px-2">
+              {REVIEWS.map((review, idx) => (
+                <div
+                  key={idx}
+                  className={`transition-all duration-500 ease-in-out ${
+                    idx === reviewIdx ? 'block opacity-100' : 'hidden opacity-0'
+                  }`}
+                >
+                  <div className={`relative bg-white dark:bg-slate-800 p-8 rounded-sticker border-4 border-black shadow-hard ${review.rotate}`}>
+                    <div className={`absolute -top-6 left-6 ${review.tagColor} text-slate-900 border-4 border-black px-5 py-2 rounded-full font-black text-sm rotate-[-4deg] shadow-hard`}>
+                      {review.tag}
+                    </div>
+                    <p className="text-lg font-black text-slate-800 dark:text-slate-100 mb-6 leading-tight italic pt-4">
+                      {review.text}
+                    </p>
+                    <div className="flex items-center gap-4">
+                      <div className="w-14 h-14 border-4 border-black rounded-full overflow-hidden rotate-6 shadow-hard flex-shrink-0">
+                        <img
+                          alt={review.name}
+                          className="w-full h-full object-cover"
+                          src={review.img}
+                          loading="lazy"
+                        />
+                      </div>
+                      <div>
+                        <p className="font-display font-black text-lg text-slate-900 dark:text-slate-100">{review.name}</p>
+                        <div className="flex text-secondary">
+                          {[1, 2, 3, 4, 5].map((i) => (
+                            <Star
+                              key={i}
+                              className={`w-5 h-5 drop-shadow-[1px_1px_0_#000] ${i <= review.stars ? 'fill-current' : 'opacity-30'}`}
+                            />
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
                 </div>
-              </div>
+              ))}
+            </div>
+
+            {/* Dot indicators */}
+            <div className="flex items-center justify-center gap-3 mt-8">
+              {REVIEWS.map((_, idx) => (
+                <button
+                  key={idx}
+                  onClick={() => setReviewIdx(idx)}
+                  className={`transition-all duration-300 rounded-full border-2 border-black ${
+                    idx === reviewIdx
+                      ? 'w-8 h-4 bg-primary shadow-[2px_2px_0_0_#000]'
+                      : 'w-4 h-4 bg-white dark:bg-slate-700 hover:bg-secondary'
+                  }`}
+                  aria-label={`Go to review ${idx + 1}`}
+                />
+              ))}
             </div>
           </div>
         </section>

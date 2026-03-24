@@ -101,6 +101,136 @@ async def send_contact(payload: ContactMessage):
         print(f"Telegram send failed: {e}")
         return {"ok": False, "error": str(e)}
 
+import random
+import resend
+import stripe
+
+resend.api_key = os.getenv("RESEND_API_KEY")
+stripe.api_key = os.getenv("STRIPE_SECRET_KEY")
+
+class OrderItem(BaseModel):
+    size: str
+    quantity: int
+
+class ShippingDetails(BaseModel):
+    fullName: str
+    address: str
+    city: str
+    zip: str
+    email: str
+
+class OrderPayload(BaseModel):
+    items: list[OrderItem]
+    shipping: ShippingDetails
+    total: float
+
+@app.post("/order")
+async def place_order(payload: OrderPayload):
+    token = os.getenv("TELEGRAM_BOT_TOKEN")
+    chat_id = os.getenv("TELEGRAM_CHAT_ID")
+    
+    order_id = f"ORD-{random.randint(10000, 99999)}"
+    
+    if token and chat_id:
+        items_str = "\n".join([f"- {item.quantity}x {item.size} sticker" for item in payload.items])
+        text = (
+            f"🛍️ *New PawPeel Order!* ({order_id})\n\n"
+            f"👤 *Customer:* {payload.shipping.fullName}\n"
+            f"✉️ *Email:* {payload.shipping.email}\n"
+            f"📍 *Shipping:* {payload.shipping.address}, {payload.shipping.city} {payload.shipping.zip}\n\n"
+            f"📦 *Items:*\n{items_str}\n\n"
+            f"💰 *Total:* ${payload.total:.2f}"
+        )
+        try:
+            resp = requests.post(
+                f"https://api.telegram.org/bot{token}/sendMessage",
+                json={"chat_id": chat_id, "text": text, "parse_mode": "Markdown"},
+                timeout=10,
+            )
+            resp.raise_for_status()
+        except Exception as e:
+            print(f"Telegram send failed: {e}")
+
+    # -- Email via Resend --
+    if resend.api_key and resend.api_key != "YOUR_RESEND_API_KEY_HERE":
+        items_html = "".join([
+            f"<li><strong>{item.quantity}x</strong> {item.size} sticker</li>"
+            for item in payload.items
+        ])
+        
+        html_content = f"""
+        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; color: #333;">
+            <div style="background-color: #000; padding: 20px; text-align: center; border-radius: 8px 8px 0 0;">
+                <h1 style="color: white; margin: 0; text-transform: uppercase;">PawPeel</h1>
+            </div>
+            <div style="padding: 20px; border: 4px solid #000; border-top: none; border-radius: 0 0 8px 8px; background-color: #fff;">
+                <h2 style="text-transform: uppercase;">Order Confirmed! 🎉</h2>
+                <p>Hi <b>{payload.shipping.fullName.split(' ')[0]}</b>,</p>
+                <p>We're getting your custom stickers ready! Here are your order details:</p>
+                
+                <div style="background-color: #f8fafc; padding: 15px; border-radius: 8px; border: 2px solid #e2e8f0; margin: 20px 0;">
+                    <p style="margin-top: 0; font-weight: bold; font-size: 16px; text-transform: uppercase;">Order {order_id}</p>
+                    <ul style="margin-bottom: 0;">
+                        {items_html}
+                    </ul>
+                </div>
+                
+                <p><strong>Total Paid:</strong> ${payload.total:.2f}</p>
+                
+                <hr style="border: none; border-top: 2px dashed #cbd5e1; margin: 20px 0;" />
+                
+                <h3 style="text-transform: uppercase;">Shipping to:</h3>
+                <p style="margin-bottom: 0;">
+                    {payload.shipping.fullName}<br>
+                    {payload.shipping.address}<br>
+                    {payload.shipping.city}, {payload.shipping.zip}
+                </p>
+            </div>
+            <div style="text-align: center; margin-top: 20px; color: #64748b; font-size: 12px; font-weight: bold;">
+                <p>© 2026 PawPeel. All rights reserved.</p>
+            </div>
+        </div>
+        """
+        
+        try:
+            resend.Emails.send({
+                "from": "PawPeel <orders@pawpeel.com>",
+                "to": payload.shipping.email,
+                "subject": f"Your PawPeel Order Confirmed! ({order_id})",
+                "html": html_content
+            })
+            print("Resend email dispatched successfully.")
+        except Exception as e:
+            print(f"Resend email failed: {e}")
+            
+    return {
+        "success": True,
+        "orderId": order_id,
+        "message": "Order processed successfully!"
+    }
+
+@app.post("/create-payment-intent")
+async def create_payment_intent(payload: dict):
+    try:
+        total = payload.get("total", 0)
+        # Convert total to cents
+        amount = int(total * 100)
+        
+        if not stripe.api_key or stripe.api_key == "sk_test_...":
+            # For local testing if key is not yet provided, return a dummy secret
+            # so the frontend doesn't crash, but it won't actually work with Stripe elements
+            return {"clientSecret": "pi_123_secret_456"}
+
+        intent = stripe.PaymentIntent.create(
+            amount=amount,
+            currency="usd",
+            automatic_payment_methods={"enabled": True},
+        )
+        return {"clientSecret": intent.client_secret}
+    except Exception as e:
+        print(f"Failed to create payment intent: {e}")
+        return {"error": str(e)}, 400
+
 @app.post("/process-image")
 async def process_image(
     file: UploadFile = File(...),
@@ -112,6 +242,10 @@ async def process_image(
     data_uri = process_and_compress_image(image_data)
 
     final_prompt = PROMPTS.get(style, PROMPTS["tactical"])
+
+    if style == "test_bypass":
+        print("Bypassing Fal.ai generation for testing.")
+        return Response(content=image_data, media_type="image/jpeg")
 
     print(f"Generating for style: {style}")
     print(f"Sending prompt to fal-ai/nano-banana-2:\n{final_prompt}")
@@ -162,6 +296,13 @@ async def process_image_stream(
 
         final_prompt = PROMPTS.get(style, PROMPTS["tactical"])
         
+        if style == "test_bypass":
+            import asyncio
+            yield send_event("generating", "Bypassing generation for testing...", 50)
+            await asyncio.sleep(1) # simulate brief network delay
+            yield send_event("complete", "Done!", 100, image=data_uri)
+            return
+            
         print(f"Generating for style: {style}")
         print(f"Sending prompt to fal-ai/nano-banana-2/edit:\n{final_prompt}")
 
