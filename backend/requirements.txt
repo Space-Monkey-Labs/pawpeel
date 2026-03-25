@@ -6,3 +6,5 @@ Pillow
 python-multipart
 numpy
 requests
+resend
+stripe
