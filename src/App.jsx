@@ -17,6 +17,7 @@ function App() {
   const [currentPage, setCurrentPage] = useState('home') // 'home' | 'howItWorks' | 'gallery' | 'support'
   const [currentStep, setCurrentStep] = useState(1)
   const [uploadedImage, setUploadedImage] = useState(null)
+  const [firebaseUrl, setFirebaseUrl] = useState(null)
   const [selectedStyle, setSelectedStyle] = useState(null)
   const [customization, setCustomization] = useState({
     outlineWidth: 2,
@@ -92,6 +93,8 @@ function App() {
       onBack: handleBack,
       uploadedImage,
       setUploadedImage,
+      firebaseUrl,
+      setFirebaseUrl,
       selectedStyle,
       setSelectedStyle,
       customization,

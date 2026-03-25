@@ -47,6 +47,7 @@ export const processImageWithProgress = async (imageFile, styleId = 'tactical', 
     const decoder = new TextDecoder()
     let buffer = ''
     let finalImageUri = null
+    let finalFirebaseUrl = null
 
     while (true) {
         const { done, value } = await reader.read()
@@ -70,6 +71,9 @@ export const processImageWithProgress = async (imageFile, styleId = 'tactical', 
                     }
                     if (payload.step === 'complete' && payload.image) {
                         finalImageUri = payload.image
+                        if (payload.image_url) {
+                            finalFirebaseUrl = payload.image_url
+                        }
                     }
                 } catch (e) {
                     console.warn('Failed to parse SSE event:', line, e)
@@ -82,7 +86,7 @@ export const processImageWithProgress = async (imageFile, styleId = 'tactical', 
         throw new Error('Stream ended without a final image.')
     }
 
-    return finalImageUri
+    return { uri: finalImageUri, firebaseUrl: finalFirebaseUrl }
 }
 
 export const dataURItoBlob = (dataURI) => {

@@ -11,6 +11,9 @@ from fastapi.responses import Response, StreamingResponse
 from PIL import Image, ImageOps
 import uvicorn
 from pathlib import Path
+import uuid
+import firebase_admin
+from firebase_admin import credentials, storage, firestore
 
 # Load .env from parent directory (since main.py is in backend/)
 env_path = Path(__file__).resolve().parent.parent / '.env'
@@ -22,6 +25,35 @@ else:
     print(f"FAL_KEY loaded successfully from {env_path}")
 
 app = FastAPI()
+
+firebase_app = None
+db = None
+bucket = None
+
+def init_firebase():
+    global firebase_app, db, bucket
+    try:
+        cred_path = Path(__file__).resolve().parent / "firebase-adminsdk.json"
+        
+        if cred_path.exists():
+            cred = credentials.Certificate(str(cred_path))
+            storage_bucket = os.getenv("FIREBASE_STORAGE_BUCKET")
+            
+            if storage_bucket:
+                firebase_app = firebase_admin.initialize_app(cred, {
+                    'storageBucket': storage_bucket
+                })
+                db = firestore.client()
+                bucket = storage.bucket()
+                print("Firebase initialized successfully.")
+            else:
+                print("Warning: FIREBASE_STORAGE_BUCKET not set in .env")
+        else:
+            print(f"Warning: {cred_path.name} not found. Firebase features disabled.")
+    except Exception as e:
+        print(f"Failed to initialize Firebase: {e}")
+
+init_firebase()
 
 # Allow CORS
 app.add_middleware(
@@ -123,6 +155,7 @@ class OrderPayload(BaseModel):
     items: list[OrderItem]
     shipping: ShippingDetails
     total: float
+    imageUrl: str | None = None
 
 @app.post("/order")
 async def place_order(payload: OrderPayload):
@@ -194,7 +227,7 @@ async def place_order(payload: OrderPayload):
         
         try:
             resend.Emails.send({
-                "from": "PawPeel <orders@pawpeel.com>",
+                "from": "PawPeel <onboarding@resend.dev>",
                 "to": payload.shipping.email,
                 "subject": f"Your PawPeel Order Confirmed! ({order_id})",
                 "html": html_content
@@ -203,6 +236,23 @@ async def place_order(payload: OrderPayload):
         except Exception as e:
             print(f"Resend email failed: {e}")
             
+    # -- Save to Firestore --
+    if db:
+        try:
+            doc_ref = db.collection("orders").document(order_id)
+            doc_ref.set({
+                "orderId": order_id,
+                "shipping": payload.shipping.model_dump(),
+                "items": [item.model_dump() for item in payload.items],
+                "total": payload.total,
+                "imageUrl": payload.imageUrl,
+                "status": "pending",
+                "createdAt": firestore.SERVER_TIMESTAMP
+            })
+            print(f"Order {order_id} saved to Firestore.")
+        except Exception as e:
+            print(f"Firestore save failed: {e}")
+
     return {
         "success": True,
         "orderId": order_id,
@@ -331,8 +381,29 @@ async def process_image_stream(
             response = requests.get(generated_url)
             img_b64 = base64.b64encode(response.content).decode("utf-8")
 
+            # Save to Firebase Storage
+            firebase_url = None
+            if bucket:
+                try:
+                    blob = bucket.blob(f"stickers/{uuid.uuid4()}.jpg")
+                    blob.upload_from_string(response.content, content_type="image/jpeg")
+                    blob.make_public()
+                    firebase_url = blob.public_url
+                    print(f"Image uploaded to Firebase Storage: {firebase_url}")
+                except Exception as e:
+                    print(f"Firebase Storage upload failed: {e}")
+
             # Always returning jpeg format in base64 string
-            yield send_event("complete", "Done!", 100, image=f"data:image/jpeg;base64,{img_b64}")
+            payload = {
+                "step": "complete", 
+                "message": "Done!", 
+                "progress": 100, 
+                "image": f"data:image/jpeg;base64,{img_b64}"
+            }
+            if firebase_url:
+                payload["image_url"] = firebase_url
+                
+            yield f"data: {json.dumps(payload)}\n\n"
 
         except Exception as e:
             print(f"Fal.ai generation failed: {e}")

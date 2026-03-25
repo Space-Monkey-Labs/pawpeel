@@ -2,7 +2,7 @@ import React, { useState } from 'react'
 import { ArrowLeft, ArrowRight, Sparkles, Smile, Minus, PenTool, Loader2, Shield } from 'lucide-react'
 import { processImageWithProgress, dataURItoBlob } from '../services/api'
 
-const StyleSelector = ({ onNext, onBack, uploadedImage, setUploadedImage, selectedStyle, setSelectedStyle, petInfo }) => {
+const StyleSelector = ({ onNext, onBack, uploadedImage, setUploadedImage, firebaseUrl, setFirebaseUrl, selectedStyle, setSelectedStyle, petInfo }) => {
   const [isProcessing, setIsProcessing] = useState(false)
   const [progressInfo, setProgressInfo] = useState({ message: '', progress: 0 })
 
@@ -86,7 +86,7 @@ const StyleSelector = ({ onNext, onBack, uploadedImage, setUploadedImage, select
     try {
       const imageBlob = dataURItoBlob(uploadedImage)
 
-      const finalImageUri = await processImageWithProgress(
+      const result = await processImageWithProgress(
         imageBlob,
         selectedStyle?.id,
         (event) => {
@@ -95,7 +95,10 @@ const StyleSelector = ({ onNext, onBack, uploadedImage, setUploadedImage, select
         petInfo?.petType || 'dog'
       )
 
-      setUploadedImage(finalImageUri)
+      setUploadedImage(result.uri)
+      if (result.firebaseUrl) {
+        setFirebaseUrl(result.firebaseUrl)
+      }
       onNext()
     } catch (error) {
       console.error("Processing failed", error)

@@ -12,7 +12,9 @@ const CheckoutFlowInner = ({
   onBack,
   uploadedImage,
   selectedStyle,
-  customization
+  customization,
+  clientSecret,
+  firebaseUrl
 }) => {
   const [quantity, setQuantity] = useState(1)
   const [shipping, setShipping] = useState('standard')
@@ -91,12 +93,12 @@ const CheckoutFlowInner = ({
     // In sandbox, if we use a dummy clientSecret, elements.submit() passes, 
     // but confirmPayment might fail if it's not a real clientSecret. 
     // We will bypass for dummy secrets to allow frontend testing without backend keys
-    if (!props.clientSecret || props.clientSecret === 'pi_123_secret_456') {
+    if (!clientSecret || clientSecret === 'pi_123_secret_456') {
       console.log('Skipping Stripe confirmPayment due to dummy test secret');
     } else {
       const { error } = await stripe.confirmPayment({
         elements,
-        clientSecret: props.clientSecret,
+        clientSecret: clientSecret,
         confirmParams: {
           return_url: window.location.href, // Not actually used since we use redirect: 'if_required' usually, but required by API
         },
@@ -114,7 +116,8 @@ const CheckoutFlowInner = ({
     const result = await processOrder({
       items: [{ size: customization.size, quantity }],
       shipping: shippingDetails,
-      total: total
+      total: total,
+      imageUrl: firebaseUrl
     })
 
     setIsProcessing(false)
