@@ -461,6 +461,7 @@ const CheckoutFlowInner = ({
 
 const CheckoutFlow = (props) => {
   const [clientSecret, setClientSecret] = useState('');
+  const [error, setError] = useState('');
 
   // We need to calculate total here to get the PaymentIntent, or we just pass a base total.
   // For simplicity in this structure, we'll fetch an intent immediately with a base amount 
@@ -475,14 +476,35 @@ const CheckoutFlow = (props) => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ total: 10.00 })
     })
-      .then((res) => res.json())
+      .then((res) => {
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        return res.json();
+      })
       .then((data) => {
+        if (data.error) {
+          throw new Error(data.error);
+        }
         if (data.clientSecret) {
           setClientSecret(data.clientSecret);
+        } else {
+          throw new Error('No client secret received');
         }
       })
-      .catch(console.error);
+      .catch((err) => {
+        console.error(err);
+        setError(err.message || 'Unknown error');
+      });
   }, []);
+
+  if (error) {
+    return (
+      <div className="flex flex-col flex-1 items-center justify-center py-20 text-center animate-slide-up">
+        <h2 className="text-2xl font-display font-black text-red-500 uppercase mb-4">Checkout Error</h2>
+        <p className="text-slate-600 dark:text-slate-300 font-bold mb-6 max-w-md">{error}</p>
+        <p className="text-slate-500 text-sm">Please verify your internet connection, disable ad-blockers for this site, or try again later.</p>
+      </div>
+    );
+  }
 
   if (!clientSecret) {
     return (
