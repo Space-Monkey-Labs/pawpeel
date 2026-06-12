@@ -102,27 +102,22 @@ const CustomizationPanel = ({
 
               {uploadedImage ? (
                 <div className="relative z-10 transition-all duration-300">
-                  <img
-                    src={uploadedImage}
-                    alt="Sticker preview"
-                    className="max-w-full max-h-full object-contain transition-all duration-300"
-                    style={{
-                      /* Die-cut sticker shadow for depth */
-                      filter: 'drop-shadow(0 4px 12px rgba(0,0,0,0.15)) drop-shadow(0 1px 3px rgba(0,0,0,0.1))',
-                      border: customization.outlineWidth > 0 ? `${customization.outlineWidth * 2}px solid white` : 'none',
-                      outline: customization.outlineWidth > 0 ? '4px solid black' : 'none',
-                      borderRadius: customization.backgroundColor !== 'transparent' ? '1rem' : '0',
-                      backgroundColor: customization.backgroundColor === 'transparent' ? 'transparent' :
-                        backgroundColors.find(bg => bg.id === customization.backgroundColor)?.color || 'transparent',
-                      transform: `
-                        scale(${
-                        (customization.size === 'small' ? 0.9 :
-                          customization.size === 'medium' ? 1.0 : 1.1) * (customization.scale || 1)
-                        })
-                        rotate(${customization.rotation || 0}deg)
-                      `
-                    }}
-                  />
+                    <img
+                      src={uploadedImage}
+                      alt="Sticker preview"
+                      className="max-w-full max-h-full object-contain transition-all duration-300"
+                      style={{
+                        /* Die-cut sticker shadow for depth - natively traces PNG alpha channel! */
+                        filter: 'drop-shadow(0 6px 12px rgba(0,0,0,0.2)) drop-shadow(0 1px 3px rgba(0,0,0,0.1))',
+                        transform: `
+                          scale(${
+                          (customization.size === 'small' ? 0.9 :
+                            customization.size === 'medium' ? 1.0 : 1.1) * (customization.scale || 1)
+                          })
+                          rotate(${customization.rotation || 0}deg)
+                        `
+                      }}
+                    />
                 </div>
               ) : (
                 <span className="text-gray-400 font-display font-bold text-xl uppercase">Preview</span>

@@ -9,3 +9,6 @@ requests
 resend
 stripe
 firebase-admin
+rembg
+opencv-python-headless
+onnxruntime

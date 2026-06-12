@@ -14,6 +14,9 @@ from pathlib import Path
 import uuid
 import firebase_admin
 from firebase_admin import credentials, storage, firestore
+import cv2
+import numpy as np
+import rembg
 
 # Load .env from parent directory (since main.py is in backend/)
 env_path = Path(__file__).resolve().parent.parent / '.env'
@@ -33,12 +36,23 @@ bucket = None
 def init_firebase():
     global firebase_app, db, bucket
     try:
+        cred = None
         cred_path = Path(__file__).resolve().parent / "firebase-adminsdk.json"
         
-        if cred_path.exists():
+        # 1. Try to load from environment variable (best for Railway/Production)
+        firebase_creds_json = os.getenv("FIREBASE_CREDENTIALS")
+        if firebase_creds_json:
+            import json
+            cred_dict = json.loads(firebase_creds_json)
+            cred = credentials.Certificate(cred_dict)
+            print("Loaded Firebase credentials from FIREBASE_CREDENTIALS environment variable.")
+        # 2. Fallback to local file (best for local development)
+        elif cred_path.exists():
             cred = credentials.Certificate(str(cred_path))
-            storage_bucket = os.getenv("FIREBASE_STORAGE_BUCKET")
+            print("Loaded Firebase credentials from local file.")
             
+        if cred:
+            storage_bucket = os.getenv("FIREBASE_STORAGE_BUCKET")
             if storage_bucket:
                 firebase_app = firebase_admin.initialize_app(cred, {
                     'storageBucket': storage_bucket
@@ -49,7 +63,7 @@ def init_firebase():
             else:
                 print("Warning: FIREBASE_STORAGE_BUCKET not set in .env")
         else:
-            print(f"Warning: {cred_path.name} not found. Firebase features disabled.")
+            print("Warning: Neither FIREBASE_CREDENTIALS env var nor firebase-adminsdk.json found. Firebase disabled.")
     except Exception as e:
         print(f"Failed to initialize Firebase: {e}")
 
@@ -65,10 +79,10 @@ app.add_middleware(
 )
 
 PROMPTS = {
-    "tactical": "A high-contrast vector-style illustration of the EXACT same pet from the input image. CRITICAL: You must strictly preserve the input pet's original facial features, expression, fur colors, markings, spot patterns, ear shape, and pose with all 4 limbs visible. Do not change the animal's physical appearance. The pet is the central focus, wearing a complete tactical loadout: a detailed tan FAST helmet with goggles, a mounted camera, and a multi-cam tactical vest equipped with a first aid pouch, multi-tool, D-rings, and a bone. Style: Clean vector lines, flat shading, vibrant but natural colors, and a distinct white sticker border outline around the character with no drop shadow. Background: Solid #00b140. 1:1 square aspect ratio.",
-    "kawaii": "A playful, ultra-adorable Kawaii-style illustration of the EXACT same pet from the input image. CRITICAL: You must strictly preserve the input pet's original markings, spot patterns, fur colors, ear shape, and pose with all 4 limbs visible, but adjust the proportions to be inherently Kawaii: a larger head and slightly smaller body. The pet’s eyes are rendered in a classic large, sparkling, dewy-eyed Kawaii style, and the expression is one of sweet, innocent joy with rounded cheeks and a tiny smile. The pet is wearing a cute accessory, such as a soft pink bowtie with tiny sparkles or a mini flower crown, and is holding a small, stylized treat (like a star-shaped cookie or a crescent moon) with an adorable paw. Style: Soft, rounded, clean vector art with minimal line weights, sugary pastel colors, gentle blush, and a distinct thick white sticker border outline around the character with no drop shadow. Background: Solid #00b140. 1:1 square aspect ratio.",
-    "toon": "A playful, stylized cartoon illustration of the EXACT same pet from the input image. CRITICAL: You must strictly preserve the input pet's original facial features, expression, fur colors, markings, spot patterns, ear shape, and pose with all 4 limbs visible. Do not change the animal's physical appearance. The pet is the central focus, standing in a cheerful pose and wearing a simple, bright blue collar with a small bone-shaped tag, perhaps holding a vibrant red ball in its mouth. Style: Friendly, hand-drawn vector art feel, soft rounded lines, warm gradient shading, vibrant friendly colors, and a distinct thick white sticker border outline around the character with no drop shadow. Background: Solid #00b140. 1:1 square aspect ratio.",
-    "hypebeast": "A high-contrast vector-style illustration of the EXACT same pet from the input image. CRITICAL: You must strictly preserve the input pet's original facial features, expression, fur colors, markings, spot patterns, ear shape, and pose with all 4 limbs visible. Do not change the animal's physical appearance. The pet is the central focus, styled in Hypebeast streetwear, wearing a glossy, oversized designer puffer jacket in vibrant orange or metallic silver, a chunky gold cuban link chain with a large bone-shaped pendant, high-end hype sneakers on all four paws, and stylized streetwear sunglasses pushed up on its forehead. Style: Clean vector lines, flat cel-shading, bold saturated colors, and a distinct thick white sticker border outline around the character with no drop shadow. Background: Solid #00b140. 1:1 square aspect ratio."
+    "tactical": "A high-contrast vector-style illustration of the EXACT same pet from the input image. CRITICAL: You must strictly preserve the input pet's original facial features, expression, fur colors, markings, spot patterns, ear shape, and pose with all 4 limbs visible. Do not change the animal's physical appearance. The pet is the central focus, wearing a complete tactical loadout: a detailed tan FAST helmet with goggles, a mounted camera, and a multi-cam tactical vest equipped with a first aid pouch, multi-tool, D-rings, and a bone. Style: Clean vector lines, flat shading, vibrant but natural colors. Background: Solid #00b140. 1:1 square aspect ratio.",
+    "kawaii": "A playful, ultra-adorable Kawaii-style illustration of the EXACT same pet from the input image. CRITICAL: You must strictly preserve the input pet's original markings, spot patterns, fur colors, ear shape, and pose with all 4 limbs visible, but adjust the proportions to be inherently Kawaii: a larger head and slightly smaller body. The pet’s eyes are rendered in a classic large, sparkling, dewy-eyed Kawaii style, and the expression is one of sweet, innocent joy with rounded cheeks and a tiny smile. The pet is wearing a cute accessory, such as a soft pink bowtie with tiny sparkles or a mini flower crown, and is holding a small, stylized treat (like a star-shaped cookie or a crescent moon) with an adorable paw. Style: Soft, rounded, clean vector art with minimal line weights, sugary pastel colors, gentle blush. Background: Solid #00b140. 1:1 square aspect ratio.",
+    "toon": "A playful, stylized cartoon illustration of the EXACT same pet from the input image. CRITICAL: You must strictly preserve the input pet's original facial features, expression, fur colors, markings, spot patterns, ear shape, and pose with all 4 limbs visible. Do not change the animal's physical appearance. The pet is the central focus, standing in a cheerful pose and wearing a simple, bright blue collar with a small bone-shaped tag, perhaps holding a vibrant red ball in its mouth. Style: Friendly, hand-drawn vector art feel, soft rounded lines, warm gradient shading, vibrant friendly colors. Background: Solid #00b140. 1:1 square aspect ratio.",
+    "hypebeast": "A high-contrast vector-style illustration of the EXACT same pet from the input image. CRITICAL: You must strictly preserve the input pet's original facial features, expression, fur colors, markings, spot patterns, ear shape, and pose with all 4 limbs visible. Do not change the animal's physical appearance. The pet is the central focus, styled in Hypebeast streetwear, wearing a glossy, oversized designer puffer jacket in vibrant orange or metallic silver, a chunky gold cuban link chain with a large bone-shaped pendant, high-end hype sneakers on all four paws, and stylized streetwear sunglasses pushed up on its forehead. Style: Clean vector lines, flat cel-shading, bold saturated colors. Background: Solid #00b140. 1:1 square aspect ratio."
 }
 
 def process_and_compress_image(image_data: bytes, max_size=(1024, 1024), quality=80) -> str:
@@ -95,6 +109,42 @@ def process_and_compress_image(image_data: bytes, max_size=(1024, 1024), quality
     input_image.save(buffered, format="JPEG", quality=quality, optimize=True)
     img_str = base64.b64encode(buffered.getvalue()).decode("utf-8")
     return f"data:image/jpeg;base64,{img_str}"
+
+def remove_background_and_add_border(image_bytes: bytes, border_thickness: int = 25) -> bytes:
+    """Removes background and adds a white sticker border. Returns a 300 DPI PNG as bytes."""
+    # 1. Remove background using U2Net model
+    bg_removed_bytes = rembg.remove(image_bytes)
+    
+    # 2. Convert to RGBA numpy array
+    img = Image.open(io.BytesIO(bg_removed_bytes)).convert("RGBA")
+    img_arr = np.array(img)
+    
+    # 3. Extract alpha channel
+    alpha = img_arr[:, :, 3]
+    
+    # 4. Dilate alpha to create the border mask using a circular kernel
+    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (border_thickness, border_thickness))
+    dilated_alpha = cv2.dilate(alpha, kernel, iterations=1)
+    
+    # 5. Create a white border layer
+    border_layer = np.zeros_like(img_arr)
+    border_layer[:, :, 0] = 255
+    border_layer[:, :, 1] = 255
+    border_layer[:, :, 2] = 255
+    border_layer[:, :, 3] = dilated_alpha
+    
+    # Smooth the border alpha for anti-aliasing
+    border_layer[:, :, 3] = cv2.GaussianBlur(border_layer[:, :, 3], (3, 3), 0)
+    
+    # 6. Composite the original transparent image over the white border
+    border_img = Image.fromarray(border_layer, "RGBA")
+    final_img = Image.alpha_composite(border_img, img)
+    
+    # 7. Save as a 300 DPI print-ready PNG
+    out_io = io.BytesIO()
+    final_img.save(out_io, format="PNG", dpi=(300, 300))
+    return out_io.getvalue()
+
 
 @app.get("/")
 def read_root():
@@ -298,16 +348,16 @@ async def process_image(
         return Response(content=image_data, media_type="image/jpeg")
 
     print(f"Generating for style: {style}")
-    print(f"Sending prompt to fal-ai/nano-banana-2:\n{final_prompt}")
+    print(f"Sending prompt to fal-ai/flux/dev/image-to-image:\n{final_prompt}")
 
     try:
         handler = fal_client.submit(
-            "fal-ai/nano-banana-2/edit",
+            "fal-ai/flux/dev/image-to-image",
             arguments={
-                "image_urls": [data_uri],
+                "image_url": data_uri,
                 "prompt": final_prompt,
+                "strength": 0.85,
                 "output_format": "jpeg",
-                "aspect_ratio": "1:1",
                 "num_images": 1,
             },
         )
@@ -318,8 +368,10 @@ async def process_image(
 
         generated_url = result["images"][0]["url"]
         response = requests.get(generated_url)
-        print("Successfully generated image.")
-        return Response(content=response.content, media_type="image/jpeg")
+        print("Successfully generated image. Processing background and border...")
+        
+        final_png_bytes = remove_background_and_add_border(response.content)
+        return Response(content=final_png_bytes, media_type="image/png")
     except Exception as e:
         print(f"Fal.ai generation failed: {e}")
         return Response(content=image_data, media_type="image/jpeg")
@@ -354,18 +406,18 @@ async def process_image_stream(
             return
             
         print(f"Generating for style: {style}")
-        print(f"Sending prompt to fal-ai/nano-banana-2/edit:\n{final_prompt}")
+        print(f"Sending prompt to fal-ai/flux/dev/image-to-image:\n{final_prompt}")
 
         yield send_event("generating", "Generating 'Tactical' style...", 60)
 
         try:
             handler = fal_client.submit(
-                "fal-ai/nano-banana-2/edit",
+                "fal-ai/flux/dev/image-to-image",
                 arguments={
-                    "image_urls": [data_uri],
+                    "image_url": data_uri,
                     "prompt": final_prompt,
+                    "strength": 0.85,
                     "output_format": "jpeg",
-                    "aspect_ratio": "1:1",
                     "num_images": 1,
                 },
             )
@@ -375,30 +427,34 @@ async def process_image_stream(
                 return
 
             generated_url = result["images"][0]["url"]
-            yield send_event("downloading", "Downloading styled image...", 85)
+            yield send_event("downloading", "Downloading styled image...", 75)
 
             # fetch to create base64 again to send to frontend
             response = requests.get(generated_url)
-            img_b64 = base64.b64encode(response.content).decode("utf-8")
+            
+            yield send_event("processing", "Removing background and generating sticker border...", 85)
+            final_png_bytes = remove_background_and_add_border(response.content)
+            
+            img_b64 = base64.b64encode(final_png_bytes).decode("utf-8")
 
             # Save to Firebase Storage
             firebase_url = None
             if bucket:
                 try:
-                    blob = bucket.blob(f"stickers/{uuid.uuid4()}.jpg")
-                    blob.upload_from_string(response.content, content_type="image/jpeg")
+                    blob = bucket.blob(f"stickers/{uuid.uuid4()}.png")
+                    blob.upload_from_string(final_png_bytes, content_type="image/png")
                     blob.make_public()
                     firebase_url = blob.public_url
                     print(f"Image uploaded to Firebase Storage: {firebase_url}")
                 except Exception as e:
                     print(f"Firebase Storage upload failed: {e}")
 
-            # Always returning jpeg format in base64 string
+            # Always returning png format in base64 string
             payload = {
                 "step": "complete", 
                 "message": "Done!", 
                 "progress": 100, 
-                "image": f"data:image/jpeg;base64,{img_b64}"
+                "image": f"data:image/png;base64,{img_b64}"
             }
             if firebase_url:
                 payload["image_url"] = firebase_url
