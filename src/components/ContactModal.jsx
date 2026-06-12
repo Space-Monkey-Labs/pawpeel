@@ -9,7 +9,10 @@ const ContactModal = ({ onClose }) => {
         e.preventDefault();
         setStatus('sending');
         try {
-            const res = await fetch('http://localhost:8000/contact', {
+            const apiUrl = import.meta.env.DEV 
+                ? 'http://localhost:8000/contact' 
+                : 'https://pawpeel-production.up.railway.app/contact';
+            const res = await fetch(apiUrl, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(form),
