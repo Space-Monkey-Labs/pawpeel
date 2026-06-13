@@ -9,14 +9,18 @@ from fastapi import FastAPI, UploadFile, File, Form
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response, StreamingResponse
 from PIL import Image, ImageOps
+if not hasattr(Image, 'Resampling'):
+    class Resampling:
+        LANCZOS = getattr(Image, 'LANCZOS', 1)
+        BICUBIC = getattr(Image, 'BICUBIC', 3)
+        BILINEAR = getattr(Image, 'BILINEAR', 2)
+        NEAREST = getattr(Image, 'NEAREST', 0)
+    Image.Resampling = Resampling
 import uvicorn
 from pathlib import Path
 import uuid
 import firebase_admin
 from firebase_admin import credentials, storage, firestore
-import cv2
-import numpy as np
-import rembg
 
 # Load .env from parent directory (since main.py is in backend/)
 env_path = Path(__file__).resolve().parent.parent / '.env'
@@ -79,7 +83,7 @@ app.add_middleware(
 )
 
 PROMPTS = {
-    "tactical": "A high-contrast vector-style illustration of the EXACT same pet from the input image. CRITICAL: You must strictly preserve the input pet's original facial features, expression, fur colors, markings, spot patterns, ear shape, and pose with all 4 limbs visible. Do not change the animal's physical appearance. The pet is the central focus, wearing a complete tactical loadout: a detailed tan FAST helmet with goggles, a mounted camera, and a multi-cam tactical vest equipped with a first aid pouch, multi-tool, D-rings, and a bone. Style: Clean vector lines, flat shading, vibrant but natural colors. Background: Solid #00b140. 1:1 square aspect ratio.",
+    "tactical": "In the style of tctcl_style, a {pet_type} sticker, wearing military camouflage vest, tan combat helmet with night vision goggles, clear tactical eye protection, dog tags, pouches with dog bones, thick white die cut sticker border, bold black outlines, detailed cartoon illustration, solid chroma green background, NO SHADOWS, floating without cast shadows, 1024x1024, 1:1 ratio",
     "kawaii": "A playful, ultra-adorable Kawaii-style illustration of the EXACT same pet from the input image. CRITICAL: You must strictly preserve the input pet's original markings, spot patterns, fur colors, ear shape, and pose with all 4 limbs visible, but adjust the proportions to be inherently Kawaii: a larger head and slightly smaller body. The pet’s eyes are rendered in a classic large, sparkling, dewy-eyed Kawaii style, and the expression is one of sweet, innocent joy with rounded cheeks and a tiny smile. The pet is wearing a cute accessory, such as a soft pink bowtie with tiny sparkles or a mini flower crown, and is holding a small, stylized treat (like a star-shaped cookie or a crescent moon) with an adorable paw. Style: Soft, rounded, clean vector art with minimal line weights, sugary pastel colors, gentle blush. Background: Solid #00b140. 1:1 square aspect ratio.",
     "toon": "A playful, stylized cartoon illustration of the EXACT same pet from the input image. CRITICAL: You must strictly preserve the input pet's original facial features, expression, fur colors, markings, spot patterns, ear shape, and pose with all 4 limbs visible. Do not change the animal's physical appearance. The pet is the central focus, standing in a cheerful pose and wearing a simple, bright blue collar with a small bone-shaped tag, perhaps holding a vibrant red ball in its mouth. Style: Friendly, hand-drawn vector art feel, soft rounded lines, warm gradient shading, vibrant friendly colors. Background: Solid #00b140. 1:1 square aspect ratio.",
     "hypebeast": "A high-contrast vector-style illustration of the EXACT same pet from the input image. CRITICAL: You must strictly preserve the input pet's original facial features, expression, fur colors, markings, spot patterns, ear shape, and pose with all 4 limbs visible. Do not change the animal's physical appearance. The pet is the central focus, styled in Hypebeast streetwear, wearing a glossy, oversized designer puffer jacket in vibrant orange or metallic silver, a chunky gold cuban link chain with a large bone-shaped pendant, high-end hype sneakers on all four paws, and stylized streetwear sunglasses pushed up on its forehead. Style: Clean vector lines, flat cel-shading, bold saturated colors. Background: Solid #00b140. 1:1 square aspect ratio."
@@ -97,9 +101,24 @@ def process_and_compress_image(image_data: bytes, max_size=(1024, 1024), quality
     resample_filter = Image.Resampling.LANCZOS if hasattr(Image, 'Resampling') else Image.LANCZOS
     input_image.thumbnail(max_size, resample_filter)
 
+    try:
+        from rembg import remove
+        input_image = remove(input_image)
+    except Exception as e:
+        print(f"Failed to remove background: {e}")
+
+    max_dim = max(input_image.size)
+    padded_image = Image.new("RGBA" if input_image.mode == "RGBA" else "RGB", (max_dim, max_dim), (0, 255, 0, 255) if input_image.mode == "RGBA" else (0, 255, 0))
+    paste_pos = ((max_dim - input_image.size[0]) // 2, (max_dim - input_image.size[1]) // 2)
+    if input_image.mode == "RGBA":
+        padded_image.paste(input_image, paste_pos, mask=input_image.split()[3])
+    else:
+        padded_image.paste(input_image, paste_pos)
+    input_image = padded_image
+
     buffered = io.BytesIO()
     if input_image.mode == "RGBA":
-        bg = Image.new("RGB", input_image.size, (255, 255, 255))
+        bg = Image.new("RGB", input_image.size, (0, 255, 0))
         bg.paste(input_image, mask=input_image.split()[3])
         input_image = bg
     else:
@@ -109,41 +128,6 @@ def process_and_compress_image(image_data: bytes, max_size=(1024, 1024), quality
     input_image.save(buffered, format="JPEG", quality=quality, optimize=True)
     img_str = base64.b64encode(buffered.getvalue()).decode("utf-8")
     return f"data:image/jpeg;base64,{img_str}"
-
-def remove_background_and_add_border(image_bytes: bytes, border_thickness: int = 25) -> bytes:
-    """Removes background and adds a white sticker border. Returns a 300 DPI PNG as bytes."""
-    # 1. Remove background using U2Net model
-    bg_removed_bytes = rembg.remove(image_bytes)
-    
-    # 2. Convert to RGBA numpy array
-    img = Image.open(io.BytesIO(bg_removed_bytes)).convert("RGBA")
-    img_arr = np.array(img)
-    
-    # 3. Extract alpha channel
-    alpha = img_arr[:, :, 3]
-    
-    # 4. Dilate alpha to create the border mask using a circular kernel
-    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (border_thickness, border_thickness))
-    dilated_alpha = cv2.dilate(alpha, kernel, iterations=1)
-    
-    # 5. Create a white border layer
-    border_layer = np.zeros_like(img_arr)
-    border_layer[:, :, 0] = 255
-    border_layer[:, :, 1] = 255
-    border_layer[:, :, 2] = 255
-    border_layer[:, :, 3] = dilated_alpha
-    
-    # Smooth the border alpha for anti-aliasing
-    border_layer[:, :, 3] = cv2.GaussianBlur(border_layer[:, :, 3], (3, 3), 0)
-    
-    # 6. Composite the original transparent image over the white border
-    border_img = Image.fromarray(border_layer, "RGBA")
-    final_img = Image.alpha_composite(border_img, img)
-    
-    # 7. Save as a 300 DPI print-ready PNG
-    out_io = io.BytesIO()
-    final_img.save(out_io, format="PNG", dpi=(300, 300))
-    return out_io.getvalue()
 
 
 @app.get("/")
@@ -341,7 +325,7 @@ async def process_image(
     # Compress and resize before encoding
     data_uri = process_and_compress_image(image_data)
 
-    final_prompt = PROMPTS.get(style, PROMPTS["tactical"])
+    final_prompt = PROMPTS.get(style, PROMPTS["tactical"]).replace("{pet_type}", pet_type)
 
     if style == "test_bypass":
         print("Bypassing Fal.ai generation for testing.")
@@ -356,9 +340,11 @@ async def process_image(
             arguments={
                 "image_url": data_uri,
                 "prompt": final_prompt,
-                "strength": 0.85,
-                "output_format": "jpeg",
+                "strength": 0.75,
+                "image_size": "square_hd",
+                "output_format": "png",
                 "num_images": 1,
+                "loras": [{"path": "https://v3b.fal.media/files/b/0a9e1856/vrr-DQqFj-Aqo3ZZ-_3R3_pytorch_lora_weights.safetensors", "scale": 1.0}] if style == "tactical" else [],
             },
         )
         result = handler.get()
@@ -368,10 +354,9 @@ async def process_image(
 
         generated_url = result["images"][0]["url"]
         response = requests.get(generated_url)
-        print("Successfully generated image. Processing background and border...")
+        print("Successfully generated image with LoRA.")
         
-        final_png_bytes = remove_background_and_add_border(response.content)
-        return Response(content=final_png_bytes, media_type="image/png")
+        return Response(content=response.content, media_type="image/png")
     except Exception as e:
         print(f"Fal.ai generation failed: {e}")
         return Response(content=image_data, media_type="image/jpeg")
@@ -396,7 +381,7 @@ async def process_image_stream(
         # Compress and resize before encoding
         data_uri = process_and_compress_image(image_data)
 
-        final_prompt = PROMPTS.get(style, PROMPTS["tactical"])
+        final_prompt = PROMPTS.get(style, PROMPTS["tactical"]).replace("{pet_type}", pet_type)
         
         if style == "test_bypass":
             import asyncio
@@ -410,18 +395,23 @@ async def process_image_stream(
 
         yield send_event("generating", "Generating 'Tactical' style...", 60)
 
+        import asyncio
+
         try:
-            handler = fal_client.submit(
+            handler = await asyncio.to_thread(
+                fal_client.submit,
                 "fal-ai/flux/dev/image-to-image",
                 arguments={
                     "image_url": data_uri,
                     "prompt": final_prompt,
-                    "strength": 0.85,
-                    "output_format": "jpeg",
+                    "strength": 0.75,
+                    "image_size": "square_hd",
+                    "output_format": "png",
                     "num_images": 1,
+                    "loras": [{"path": "https://v3b.fal.media/files/b/0a9e1856/vrr-DQqFj-Aqo3ZZ-_3R3_pytorch_lora_weights.safetensors", "scale": 1.0}] if style == "tactical" else [],
                 },
             )
-            result = handler.get()
+            result = await asyncio.to_thread(handler.get)
             if not result or "images" not in result:
                 yield send_event("error", "Error generating image", 100)
                 return
@@ -430,10 +420,10 @@ async def process_image_stream(
             yield send_event("downloading", "Downloading styled image...", 75)
 
             # fetch to create base64 again to send to frontend
-            response = requests.get(generated_url)
+            response = await asyncio.to_thread(requests.get, generated_url)
             
-            yield send_event("processing", "Removing background and generating sticker border...", 85)
-            final_png_bytes = remove_background_and_add_border(response.content)
+            yield send_event("processing", "Preparing final image...", 85)
+            final_png_bytes = response.content
             
             img_b64 = base64.b64encode(final_png_bytes).decode("utf-8")
 
