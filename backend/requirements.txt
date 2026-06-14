@@ -12,3 +12,4 @@ firebase-admin
 rembg
 opencv-python-headless
 onnxruntime
+openai

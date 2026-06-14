@@ -9,6 +9,53 @@ from fastapi import FastAPI, UploadFile, File, Form
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response, StreamingResponse
 from PIL import Image, ImageOps
+import cv2
+import numpy as np
+import openai
+
+def remove_green_background(image_bytes: bytes) -> bytes:
+    try:
+        nparr = np.frombuffer(image_bytes, np.uint8)
+        img_cv = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
+        if img_cv is None:
+            return image_bytes
+        hsv = cv2.cvtColor(img_cv, cv2.COLOR_BGR2HSV)
+        lower_green = np.array([40, 40, 40])
+        upper_green = np.array([80, 255, 255])
+        mask = cv2.inRange(hsv, lower_green, upper_green)
+        mask_inv = cv2.bitwise_not(mask)
+        b, g, r = cv2.split(img_cv)
+        img_BGRA = cv2.merge((b, g, r, mask_inv))
+        _, out_buffer = cv2.imencode('.png', img_BGRA)
+        return out_buffer.tobytes()
+    except Exception as e:
+        print(f"Chroma keying failed: {e}")
+        return image_bytes
+
+def get_pet_caption(image_data_uri: str) -> str:
+    try:
+        api_key = os.getenv("OPENAI_API_KEY")
+        if not api_key:
+            return ""
+        client = openai.OpenAI(api_key=api_key)
+        response = client.chat.completions.create(
+            model="gpt-4o-mini",
+            messages=[
+                {
+                    "role": "user",
+                    "content": [
+                        {"type": "text", "text": "Provide a brief, 1-2 sentence literal physical description of this pet. Focus ONLY on fur color, spot patterns, ear shape, and distinct physical features. Do NOT mention the background, lighting, camera angle, collars, or clothing."},
+                        {"type": "image_url", "image_url": {"url": image_data_uri}}
+                    ]
+                }
+            ],
+            max_tokens=100
+        )
+        return response.choices[0].message.content.strip()
+    except Exception as e:
+        print(f"Vision captioning failed: {e}")
+        return ""
+
 if not hasattr(Image, 'Resampling'):
     class Resampling:
         LANCZOS = getattr(Image, 'LANCZOS', 1)
@@ -83,7 +130,7 @@ app.add_middleware(
 )
 
 PROMPTS = {
-    "tactical": "In the style of tctcl_style, a {pet_type} sticker, wearing military camouflage vest, tan combat helmet with night vision goggles, clear tactical eye protection, dog tags, pouches with dog bones, thick white die cut sticker border, bold black outlines, detailed cartoon illustration, solid chroma green background, NO SHADOWS, floating without cast shadows, 1024x1024, 1:1 ratio",
+    "tactical": "In the style of tctcl_style, a {pet_type} sticker, wearing military camouflage vest, tan combat helmet with night vision goggles, clear tactical eye protection, dog tags, pouches with dog bones, thick white die cut sticker border, bold black outlines, detailed cartoon illustration, solid chroma green background, NO SHADOWS, floating without cast shadows, KEEP pet LINKNESS and fur patterns, 1024x1024, 1:1 ratio",
     "kawaii": "A playful, ultra-adorable Kawaii-style illustration of the EXACT same pet from the input image. CRITICAL: You must strictly preserve the input pet's original markings, spot patterns, fur colors, ear shape, and pose with all 4 limbs visible, but adjust the proportions to be inherently Kawaii: a larger head and slightly smaller body. The pet’s eyes are rendered in a classic large, sparkling, dewy-eyed Kawaii style, and the expression is one of sweet, innocent joy with rounded cheeks and a tiny smile. The pet is wearing a cute accessory, such as a soft pink bowtie with tiny sparkles or a mini flower crown, and is holding a small, stylized treat (like a star-shaped cookie or a crescent moon) with an adorable paw. Style: Soft, rounded, clean vector art with minimal line weights, sugary pastel colors, gentle blush. Background: Solid #00b140. 1:1 square aspect ratio.",
     "toon": "A playful, stylized cartoon illustration of the EXACT same pet from the input image. CRITICAL: You must strictly preserve the input pet's original facial features, expression, fur colors, markings, spot patterns, ear shape, and pose with all 4 limbs visible. Do not change the animal's physical appearance. The pet is the central focus, standing in a cheerful pose and wearing a simple, bright blue collar with a small bone-shaped tag, perhaps holding a vibrant red ball in its mouth. Style: Friendly, hand-drawn vector art feel, soft rounded lines, warm gradient shading, vibrant friendly colors. Background: Solid #00b140. 1:1 square aspect ratio.",
     "hypebeast": "A high-contrast vector-style illustration of the EXACT same pet from the input image. CRITICAL: You must strictly preserve the input pet's original facial features, expression, fur colors, markings, spot patterns, ear shape, and pose with all 4 limbs visible. Do not change the animal's physical appearance. The pet is the central focus, styled in Hypebeast streetwear, wearing a glossy, oversized designer puffer jacket in vibrant orange or metallic silver, a chunky gold cuban link chain with a large bone-shaped pendant, high-end hype sneakers on all four paws, and stylized streetwear sunglasses pushed up on its forehead. Style: Clean vector lines, flat cel-shading, bold saturated colors. Background: Solid #00b140. 1:1 square aspect ratio."
@@ -332,11 +379,17 @@ async def process_image(
         return Response(content=image_data, media_type="image/jpeg")
 
     print(f"Generating for style: {style}")
-    print(f"Sending prompt to fal-ai/flux/dev/image-to-image:\n{final_prompt}")
+    
+    caption = get_pet_caption(data_uri)
+    if caption:
+        final_prompt += f"\n\nCRITICAL PHYSICAL DESCRIPTION TO MAINTAIN: {caption}"
+        print(f"Appended Vision Caption: {caption}")
+        
+    print(f"Sending prompt to fal-ai/flux-lora:\n{final_prompt}")
 
     try:
         handler = fal_client.submit(
-            "fal-ai/flux/dev/image-to-image",
+            "fal-ai/flux-lora",
             arguments={
                 "image_url": data_uri,
                 "prompt": final_prompt,
@@ -356,7 +409,8 @@ async def process_image(
         response = requests.get(generated_url)
         print("Successfully generated image with LoRA.")
         
-        return Response(content=response.content, media_type="image/png")
+        final_image = remove_green_background(response.content)
+        return Response(content=final_image, media_type="image/png")
     except Exception as e:
         print(f"Fal.ai generation failed: {e}")
         return Response(content=image_data, media_type="image/jpeg")
@@ -391,16 +445,24 @@ async def process_image_stream(
             return
             
         print(f"Generating for style: {style}")
-        print(f"Sending prompt to fal-ai/flux/dev/image-to-image:\n{final_prompt}")
+        
+        yield send_event("analyzing", "Analyzing pet features...", 40)
+        import asyncio
+        caption = await asyncio.to_thread(get_pet_caption, data_uri)
+        if caption:
+            final_prompt += f"\n\nCRITICAL PHYSICAL DESCRIPTION TO MAINTAIN: {caption}"
+            print(f"Appended Vision Caption: {caption}")
+            
+        print(f"Sending prompt to fal-ai/flux-lora:\n{final_prompt}")
 
-        yield send_event("generating", "Generating 'Tactical' style...", 60)
+        yield send_event("generating", f"Generating '{style.title()}' style...", 60)
 
         import asyncio
 
         try:
             handler = await asyncio.to_thread(
                 fal_client.submit,
-                "fal-ai/flux/dev/image-to-image",
+                "fal-ai/flux-lora",
                 arguments={
                     "image_url": data_uri,
                     "prompt": final_prompt,
@@ -424,6 +486,7 @@ async def process_image_stream(
             
             yield send_event("processing", "Preparing final image...", 85)
             final_png_bytes = response.content
+            final_png_bytes = remove_green_background(final_png_bytes)
             
             img_b64 = base64.b64encode(final_png_bytes).decode("utf-8")
 
