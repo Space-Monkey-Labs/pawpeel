@@ -393,11 +393,11 @@ async def process_image(
             arguments={
                 "image_url": data_uri,
                 "prompt": final_prompt,
-                "strength": 0.75,
+                "strength": 0.55 if style == "tactical" else 0.75,
                 "image_size": "square_hd",
                 "output_format": "png",
                 "num_images": 1,
-                "loras": [{"path": "https://v3b.fal.media/files/b/0a9e3528/WJo-wpboBY9-lVe65fd7Y_pytorch_lora_weights.safetensors", "scale": 1.0}] if style == "tactical" else [],
+                "loras": [{"path": "https://v3b.fal.media/files/b/0a9e3528/WJo-wpboBY9-lVe65fd7Y_pytorch_lora_weights.safetensors", "scale": 0.65}] if style == "tactical" else [],
             },
         )
         result = handler.get()
@@ -466,11 +466,11 @@ async def process_image_stream(
                 arguments={
                     "image_url": data_uri,
                     "prompt": final_prompt,
-                    "strength": 0.75,
+                    "strength": 0.55 if style == "tactical" else 0.75,
                     "image_size": "square_hd",
                     "output_format": "png",
                     "num_images": 1,
-                    "loras": [{"path": "https://v3b.fal.media/files/b/0a9e3528/WJo-wpboBY9-lVe65fd7Y_pytorch_lora_weights.safetensors", "scale": 1.0}] if style == "tactical" else [],
+                    "loras": [{"path": "https://v3b.fal.media/files/b/0a9e3528/WJo-wpboBY9-lVe65fd7Y_pytorch_lora_weights.safetensors", "scale": 0.65}] if style == "tactical" else [],
                 },
             )
             result = await asyncio.to_thread(handler.get)
