@@ -1,5 +1,5 @@
 python-dotenv
-fal_client
+google-genai
 fastapi
 uvicorn
 Pillow
@@ -12,4 +12,3 @@ firebase-admin
 rembg
 opencv-python-headless
 onnxruntime
-openai

@@ -4,14 +4,14 @@ import json
 import base64
 import requests
 from dotenv import load_dotenv
-import fal_client
+from google import genai
+from google.genai import types
 from fastapi import FastAPI, UploadFile, File, Form
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response, StreamingResponse
 from PIL import Image, ImageOps
 import cv2
 import numpy as np
-import openai
 
 def remove_green_background(image_bytes: bytes) -> bytes:
     try:
@@ -32,30 +32,6 @@ def remove_green_background(image_bytes: bytes) -> bytes:
         print(f"Chroma keying failed: {e}")
         return image_bytes
 
-def get_pet_caption(image_data_uri: str) -> str:
-    try:
-        api_key = os.getenv("OPENAI_API_KEY")
-        if not api_key:
-            return ""
-        client = openai.OpenAI(api_key=api_key)
-        response = client.chat.completions.create(
-            model="gpt-4o-mini",
-            messages=[
-                {
-                    "role": "user",
-                    "content": [
-                        {"type": "text", "text": "Provide a brief, 1-2 sentence literal physical description of this pet. Focus ONLY on fur color, spot patterns, ear shape, and distinct physical features. Do NOT mention the background, lighting, camera angle, collars, or clothing."},
-                        {"type": "image_url", "image_url": {"url": image_data_uri}}
-                    ]
-                }
-            ],
-            max_tokens=100
-        )
-        return response.choices[0].message.content.strip()
-    except Exception as e:
-        print(f"Vision captioning failed: {e}")
-        return ""
-
 if not hasattr(Image, 'Resampling'):
     class Resampling:
         LANCZOS = getattr(Image, 'LANCZOS', 1)
@@ -73,10 +49,16 @@ from firebase_admin import credentials, storage, firestore
 env_path = Path(__file__).resolve().parent.parent / '.env'
 load_dotenv(dotenv_path=env_path)
 
-if not os.getenv("FAL_KEY"):
-    print(f"Warning: FAL_KEY not found in {env_path}")
+if not os.getenv("GEMINI_API_KEY"):
+    print(f"Warning: GEMINI_API_KEY not found in {env_path}")
 else:
-    print(f"FAL_KEY loaded successfully from {env_path}")
+    print(f"GEMINI_API_KEY loaded successfully from {env_path}")
+
+try:
+    genai_client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
+except Exception as e:
+    print(f"GenAI Client initialization failed: {e}")
+    genai_client = None
 
 app = FastAPI()
 
@@ -130,7 +112,7 @@ app.add_middleware(
 )
 
 PROMPTS = {
-    "tactical": "In the style of tctcl_style, a {pet_type} sticker, wearing military camouflage vest, tan combat helmet with night vision goggles, clear tactical eye protection, dog tags, pouches with dog bones, thick white die cut sticker border, bold black outlines, detailed cartoon illustration, solid chroma green background, NO SHADOWS, floating without cast shadows, KEEP pet LINKNESS and fur patterns, 1024x1024, 1:1 ratio",
+    "tactical": "Transform this {pet_type} into a tactical soldier illustration in tctcl_style: add a military camouflage vest, a tan combat helmet with night vision goggles mounted on top of the helmet in stowed position, dog tags, and pouches with dog bone treats. Pose the {pet_type} sitting upright in a proud, alert posture — chest up, head high, front legs straight, facing slightly forward. The {pet_type}'s face must remain completely uncovered and unobstructed — no goggles, glasses, eyewear, visor, or any gear covering or shadowing the eyes, muzzle, or face. Preserve the {pet_type}'s exact eyes: same eye color, eye size, eye shape, and expression as the input photo. Preserve the exact face shape, snout length, ear shape and position, facial markings, and fur coloring/patterns. Render as a detailed cartoon sticker with thick white die-cut border and bold black outlines, centered composition on a solid chroma green background, no cast shadows, square 1:1 aspect ratio, 1024x1024.",
     "kawaii": "A playful, ultra-adorable Kawaii-style illustration of the EXACT same pet from the input image. CRITICAL: You must strictly preserve the input pet's original markings, spot patterns, fur colors, ear shape, and pose with all 4 limbs visible, but adjust the proportions to be inherently Kawaii: a larger head and slightly smaller body. The pet’s eyes are rendered in a classic large, sparkling, dewy-eyed Kawaii style, and the expression is one of sweet, innocent joy with rounded cheeks and a tiny smile. The pet is wearing a cute accessory, such as a soft pink bowtie with tiny sparkles or a mini flower crown, and is holding a small, stylized treat (like a star-shaped cookie or a crescent moon) with an adorable paw. Style: Soft, rounded, clean vector art with minimal line weights, sugary pastel colors, gentle blush. Background: Solid #00b140. 1:1 square aspect ratio.",
     "toon": "A playful, stylized cartoon illustration of the EXACT same pet from the input image. CRITICAL: You must strictly preserve the input pet's original facial features, expression, fur colors, markings, spot patterns, ear shape, and pose with all 4 limbs visible. Do not change the animal's physical appearance. The pet is the central focus, standing in a cheerful pose and wearing a simple, bright blue collar with a small bone-shaped tag, perhaps holding a vibrant red ball in its mouth. Style: Friendly, hand-drawn vector art feel, soft rounded lines, warm gradient shading, vibrant friendly colors. Background: Solid #00b140. 1:1 square aspect ratio.",
     "hypebeast": "A high-contrast vector-style illustration of the EXACT same pet from the input image. CRITICAL: You must strictly preserve the input pet's original facial features, expression, fur colors, markings, spot patterns, ear shape, and pose with all 4 limbs visible. Do not change the animal's physical appearance. The pet is the central focus, styled in Hypebeast streetwear, wearing a glossy, oversized designer puffer jacket in vibrant orange or metallic silver, a chunky gold cuban link chain with a large bone-shaped pendant, high-end hype sneakers on all four paws, and stylized streetwear sunglasses pushed up on its forehead. Style: Clean vector lines, flat cel-shading, bold saturated colors. Background: Solid #00b140. 1:1 square aspect ratio."
@@ -147,21 +129,6 @@ def process_and_compress_image(image_data: bytes, max_size=(1024, 1024), quality
     # This prevents sending massive 4K photos to the API, heavily cutting network time
     resample_filter = Image.Resampling.LANCZOS if hasattr(Image, 'Resampling') else Image.LANCZOS
     input_image.thumbnail(max_size, resample_filter)
-
-    try:
-        from rembg import remove
-        input_image = remove(input_image)
-    except Exception as e:
-        print(f"Failed to remove background: {e}")
-
-    max_dim = max(input_image.size)
-    padded_image = Image.new("RGBA" if input_image.mode == "RGBA" else "RGB", (max_dim, max_dim), (0, 255, 0, 255) if input_image.mode == "RGBA" else (0, 255, 0))
-    paste_pos = ((max_dim - input_image.size[0]) // 2, (max_dim - input_image.size[1]) // 2)
-    if input_image.mode == "RGBA":
-        padded_image.paste(input_image, paste_pos, mask=input_image.split()[3])
-    else:
-        padded_image.paste(input_image, paste_pos)
-    input_image = padded_image
 
     buffered = io.BytesIO()
     if input_image.mode == "RGBA":
@@ -380,39 +347,37 @@ async def process_image(
 
     print(f"Generating for style: {style}")
     
-    caption = get_pet_caption(data_uri)
-    if caption:
-        final_prompt += f"\n\nCRITICAL PHYSICAL DESCRIPTION TO MAINTAIN: {caption}"
-        print(f"Appended Vision Caption: {caption}")
-        
-    print(f"Sending prompt to fal-ai/flux-lora:\n{final_prompt}")
+    print(f"Sending prompt to gemini-2.5-flash-image:\n{final_prompt}")
 
     try:
-        handler = fal_client.submit(
-            "fal-ai/flux-lora",
-            arguments={
-                "image_url": data_uri,
-                "prompt": final_prompt,
-                "strength": 0.55 if style == "tactical" else 0.75,
-                "image_size": "square_hd",
-                "output_format": "png",
-                "num_images": 1,
-                "loras": [{"path": "https://v3b.fal.media/files/b/0a9e3528/WJo-wpboBY9-lVe65fd7Y_pytorch_lora_weights.safetensors", "scale": 0.65}] if style == "tactical" else [],
-            },
+        # Convert base64 data_uri to PIL Image
+        img_b64 = data_uri.split(",")[1]
+        input_image_pil = Image.open(io.BytesIO(base64.b64decode(img_b64)))
+
+        response = genai_client.models.generate_content(
+            model="gemini-2.5-flash-image",
+            contents=[input_image_pil, final_prompt],
+            config=types.GenerateContentConfig(
+                response_modalities=["IMAGE"],
+            )
         )
-        result = handler.get()
-        if not result or "images" not in result:
-            print(f"Fal.ai returned unexpected result: {result}")
+        image_bytes = None
+        if response.candidates and len(response.candidates) > 0 and response.candidates[0].content:
+            for part in response.candidates[0].content.parts:
+                if part.inline_data:
+                    image_bytes = part.inline_data.data
+                    break
+        
+        if image_bytes is None:
+            print("Gemini model did not return any image data.")
             return Response(content=image_data, media_type="image/jpeg")
 
-        generated_url = result["images"][0]["url"]
-        response = requests.get(generated_url)
-        print("Successfully generated image with LoRA.")
+        print("Successfully generated image with Gemini.")
         
-        final_image = remove_green_background(response.content)
+        final_image = remove_green_background(image_bytes)
         return Response(content=final_image, media_type="image/png")
     except Exception as e:
-        print(f"Fal.ai generation failed: {e}")
+        print(f"Gemini generation failed: {e}")
         return Response(content=image_data, media_type="image/jpeg")
 
 @app.post("/process-image-stream")
@@ -446,46 +411,40 @@ async def process_image_stream(
             
         print(f"Generating for style: {style}")
         
-        yield send_event("analyzing", "Analyzing pet features...", 40)
-        import asyncio
-        caption = await asyncio.to_thread(get_pet_caption, data_uri)
-        if caption:
-            final_prompt += f"\n\nCRITICAL PHYSICAL DESCRIPTION TO MAINTAIN: {caption}"
-            print(f"Appended Vision Caption: {caption}")
-            
-        print(f"Sending prompt to fal-ai/flux-lora:\n{final_prompt}")
-
         yield send_event("generating", f"Generating '{style.title()}' style...", 60)
+        print(f"Sending prompt to gemini-2.5-flash-image:\n{final_prompt}")
 
         import asyncio
 
         try:
-            handler = await asyncio.to_thread(
-                fal_client.submit,
-                "fal-ai/flux-lora",
-                arguments={
-                    "image_url": data_uri,
-                    "prompt": final_prompt,
-                    "strength": 0.55 if style == "tactical" else 0.75,
-                    "image_size": "square_hd",
-                    "output_format": "png",
-                    "num_images": 1,
-                    "loras": [{"path": "https://v3b.fal.media/files/b/0a9e3528/WJo-wpboBY9-lVe65fd7Y_pytorch_lora_weights.safetensors", "scale": 0.65}] if style == "tactical" else [],
-                },
-            )
-            result = await asyncio.to_thread(handler.get)
-            if not result or "images" not in result:
-                yield send_event("error", "Error generating image", 100)
+            # Convert base64 data_uri to PIL Image
+            img_b64 = data_uri.split(",")[1]
+            input_image_pil = Image.open(io.BytesIO(base64.b64decode(img_b64)))
+
+            def call_gemini():
+                return genai_client.models.generate_content(
+                    model="gemini-2.5-flash-image",
+                    contents=[input_image_pil, final_prompt],
+                    config=types.GenerateContentConfig(
+                        response_modalities=["IMAGE"],
+                    )
+                )
+
+            result = await asyncio.to_thread(call_gemini)
+            
+            image_bytes = None
+            if result.candidates and len(result.candidates) > 0 and result.candidates[0].content:
+                for part in result.candidates[0].content.parts:
+                    if part.inline_data:
+                        image_bytes = part.inline_data.data
+                        break
+
+            if image_bytes is None:
+                yield send_event("error", "Error: Gemini model did not return any image data.", 100)
                 return
 
-            generated_url = result["images"][0]["url"]
-            yield send_event("downloading", "Downloading styled image...", 75)
-
-            # fetch to create base64 again to send to frontend
-            response = await asyncio.to_thread(requests.get, generated_url)
-            
             yield send_event("processing", "Preparing final image...", 85)
-            final_png_bytes = response.content
+            final_png_bytes = image_bytes
             final_png_bytes = remove_green_background(final_png_bytes)
             
             img_b64 = base64.b64encode(final_png_bytes).decode("utf-8")
@@ -495,7 +454,8 @@ async def process_image_stream(
             if bucket:
                 try:
                     blob = bucket.blob(f"stickers/{uuid.uuid4()}.png")
-                    blob.upload_from_string(final_png_bytes, content_type="image/png")
+                    # Added a 5s timeout to prevent local network issues from blocking the frontend for 2 minutes
+                    blob.upload_from_string(final_png_bytes, content_type="image/png", timeout=5)
                     blob.make_public()
                     firebase_url = blob.public_url
                     print(f"Image uploaded to Firebase Storage: {firebase_url}")
@@ -515,7 +475,7 @@ async def process_image_stream(
             yield f"data: {json.dumps(payload)}\n\n"
 
         except Exception as e:
-            print(f"Fal.ai generation failed: {e}")
+            print(f"Gemini generation failed: {e}")
             yield send_event("error", f"Generation failed: {str(e)}", 100)
 
     return StreamingResponse(event_generator(), media_type="text/event-stream")
