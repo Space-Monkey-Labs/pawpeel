@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { ArrowLeft, ArrowRight, Sparkles, Smile, Minus, PenTool, Loader2, Shield } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Sparkles, Smile, Minus, PenTool, Loader2, Shield, Flame, Crown, Rocket, Compass } from 'lucide-react'
 import { processImageWithProgress, dataURItoBlob } from '../services/api'
 
 const StyleSelector = ({ onNext, onBack, uploadedImage, setUploadedImage, firebaseUrl, setFirebaseUrl, selectedStyle, setSelectedStyle, petInfo }) => {
@@ -44,6 +44,54 @@ const StyleSelector = ({ onNext, onBack, uploadedImage, setUploadedImage, fireba
       rot: '-rotate-1',
       previewImage: '/images/styles/tactical-preview.png',
       preview: 'Tactical vest, helmet, and equipment'
+    },
+    {
+      id: 'hypebeast',
+      name: 'Hypebeast',
+      description: 'Cool, urban streetwear featuring a puffer jacket, gold chain, and retro shades',
+      icon: Flame,
+      color: 'bg-indigo-100',
+      textColor: 'text-indigo-600',
+      iconBg: 'bg-indigo-200',
+      rot: 'rotate-1',
+      previewImage: '/images/styles/hypebeast-preview.png',
+      preview: 'Oversized puffer jacket with chunky gold chain and retro sunglasses'
+    },
+    {
+      id: 'royalty',
+      name: 'Royalty',
+      description: 'Regal and majestic royal garments complete with a crown and velvet cape',
+      icon: Crown,
+      color: 'bg-rose-100',
+      textColor: 'text-rose-600',
+      iconBg: 'bg-rose-200',
+      rot: '-rotate-1',
+      previewImage: '/images/styles/royalty-preview.png',
+      preview: 'Highly detailed Renaissance royal clothing with crown and cape'
+    },
+    {
+      id: 'astronaut',
+      name: 'Astronaut',
+      description: 'Futuristic astronaut spacesuit with a reflective bubble helmet',
+      icon: Rocket,
+      color: 'bg-sky-100',
+      textColor: 'text-sky-600',
+      iconBg: 'bg-sky-200',
+      rot: 'rotate-1',
+      previewImage: '/images/styles/astronaut-preview.png',
+      preview: 'Futuristic astronaut suit with a paw print chest logo'
+    },
+    {
+      id: 'camper',
+      name: 'Cozy Camper',
+      description: 'Wholesome outdoorsy look with a knit sweater, backpack, and bandana',
+      icon: Compass,
+      color: 'bg-orange-100',
+      textColor: 'text-orange-600',
+      iconBg: 'bg-orange-200',
+      rot: '-rotate-1',
+      previewImage: '/images/styles/camper-preview.png',
+      preview: 'Knit sweater, miniature hiking backpack, and colorful bandana'
     }
   ]
 

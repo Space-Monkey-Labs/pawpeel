@@ -4,15 +4,15 @@ import ContactModal from './ContactModal';
 
 const STYLE_CARDS = [
   {
-    id: 'tactical',
-    name: 'Tactical',
-    img: '/images/styles/tactical-preview.png',
-    icon: <span className="material-symbols-rounded text-base">🎯</span>,
-    colorClass: 'text-zinc-100',
-    bgClass: 'bg-zinc-200',
-    iconBgClass: 'bg-zinc-800 text-white',
-    textClass: 'text-zinc-800 dark:text-zinc-300',
-    rotateClass: ''
+    id: 'kawaii',
+    name: 'Kawaii',
+    img: '/images/styles/kawaii-preview.png',
+    icon: <Sparkles className="w-4 h-4" />,
+    colorClass: 'text-pink-100',
+    bgClass: 'bg-pink-100',
+    iconBgClass: 'bg-kawaii',
+    textClass: 'text-kawaii',
+    rotateClass: 'rotate-1'
   },
   {
     id: 'cartoon',
@@ -26,6 +26,17 @@ const STYLE_CARDS = [
     rotateClass: 'rotate-2'
   },
   {
+    id: 'tactical',
+    name: 'Tactical',
+    img: '/images/styles/tactical-preview.png',
+    icon: <span className="material-symbols-rounded text-base">🎯</span>,
+    colorClass: 'text-zinc-100',
+    bgClass: 'bg-zinc-200',
+    iconBgClass: 'bg-zinc-800 text-white',
+    textClass: 'text-zinc-800 dark:text-zinc-300',
+    rotateClass: ''
+  },
+  {
     id: 'hypebeast',
     name: 'Hypebeast',
     img: '/images/styles/hypebeast-preview.png',
@@ -37,15 +48,37 @@ const STYLE_CARDS = [
     rotateClass: '-rotate-2'
   },
   {
-    id: 'kawaii',
-    name: 'Kawaii',
-    img: '/images/styles/kawaii-preview.png',
-    icon: <Sparkles className="w-4 h-4" />,
-    colorClass: 'text-pink-100',
-    bgClass: 'bg-pink-100',
-    iconBgClass: 'bg-kawaii',
-    textClass: 'text-kawaii',
+    id: 'royalty',
+    name: 'Royalty',
+    img: '/images/styles/royalty-preview.png',
+    icon: <span className="material-symbols-rounded text-base">👑</span>,
+    colorClass: 'text-rose-100',
+    bgClass: 'bg-rose-100',
+    iconBgClass: 'bg-rose-500 text-white',
+    textClass: 'text-rose-600',
     rotateClass: 'rotate-1'
+  },
+  {
+    id: 'astronaut',
+    name: 'Astronaut',
+    img: '/images/styles/astronaut-preview.png',
+    icon: <span className="material-symbols-rounded text-base">🚀</span>,
+    colorClass: 'text-sky-100',
+    bgClass: 'bg-sky-100',
+    iconBgClass: 'bg-sky-500 text-white',
+    textClass: 'text-sky-600',
+    rotateClass: '-rotate-1'
+  },
+  {
+    id: 'camper',
+    name: 'Cozy Camper',
+    img: '/images/styles/camper-preview.png',
+    icon: <span className="material-symbols-rounded text-base">⛺</span>,
+    colorClass: 'text-orange-100',
+    bgClass: 'bg-orange-100',
+    iconBgClass: 'bg-orange-500 text-white',
+    textClass: 'text-orange-600',
+    rotateClass: 'rotate-2'
   }
 ];
 
@@ -137,9 +170,32 @@ const LandingPage = ({ onStart, darkMode, toggleDarkMode, onNavigate }) => {
   const [showContact, setShowContact] = useState(false);
   const [toast, setToast] = useState(null);
   const [reviewIdx, setReviewIdx] = useState(0);
+  const [styleIdx, setStyleIdx] = useState(0);
+  const [isStylePaused, setIsStylePaused] = useState(false);
 
   const prevReview = () => setReviewIdx((i) => (i - 1 + REVIEWS.length) % REVIEWS.length);
   const nextReview = () => setReviewIdx((i) => (i + 1) % REVIEWS.length);
+
+  React.useEffect(() => {
+    if (isStylePaused) return;
+    const timer = setInterval(() => {
+      setStyleIdx((idx) => (idx + 1) % STYLE_CARDS.length);
+    }, 3500);
+    return () => clearInterval(timer);
+  }, [isStylePaused]);
+
+  const prevStyle = () => {
+    setIsStylePaused(true);
+    setStyleIdx((idx) => (idx - 1 + STYLE_CARDS.length) % STYLE_CARDS.length);
+  };
+  const nextStyle = () => {
+    setIsStylePaused(true);
+    setStyleIdx((idx) => (idx + 1) % STYLE_CARDS.length);
+  };
+  const selectStyle = (idx) => {
+    setIsStylePaused(true);
+    setStyleIdx(idx);
+  };
 
   const showToast = (msg) => {
     setToast(msg);
@@ -249,29 +305,81 @@ const LandingPage = ({ onStart, darkMode, toggleDarkMode, onNavigate }) => {
           </div>
         </section>
 
-        {/* Styles Grid */}
+        {/* Styles Carousel */}
         <section className="mb-16">
           <div className="flex items-center justify-center gap-4 mb-12">
             <span className="w-10 h-2 bg-black rounded-full"></span>
             <h2 className="font-display text-3xl font-black uppercase italic text-slate-900 dark:text-white">Pick A Style</h2>
             <span className="w-10 h-2 bg-black rounded-full"></span>
           </div>
-          <div className="grid grid-cols-2 gap-6">
-            {STYLE_CARDS.map((style) => (
-              <div key={style.id} className={`pop-card bg-white p-3 rounded-sticker bg-dots ${style.colorClass} ${style.rotateClass}`}>
-                <div className={`aspect-square rounded-sticker border-4 border-black ${style.bgClass} mb-4 overflow-hidden relative`}>
-                  <img
-                    alt={`${style.name} Style`}
-                    className="w-full h-full object-cover"
-                    src={style.img}
-                    loading="lazy"
-                  />
-                </div>
-                <div className="text-center pb-1">
-                  <h3 className={`font-display font-black text-xl ${style.textClass} uppercase tracking-tight`}>{style.name}</h3>
-                </div>
-              </div>
-            ))}
+
+          <div className="relative">
+            {/* Arrow buttons */}
+            <button
+              onClick={prevStyle}
+              className="absolute -left-4 top-1/2 -translate-y-1/2 z-20 w-12 h-12 bg-white dark:bg-slate-800 border-4 border-black rounded-full flex items-center justify-center shadow-hard hover:bg-secondary transition-colors active:translate-y-[calc(-50%+2px)] active:shadow-none"
+              aria-label="Previous style"
+            >
+              <ChevronLeft className="w-6 h-6 text-slate-900 dark:text-slate-100" />
+            </button>
+            <button
+              onClick={nextStyle}
+              className="absolute -right-4 top-1/2 -translate-y-1/2 z-20 w-12 h-12 bg-white dark:bg-slate-800 border-4 border-black rounded-full flex items-center justify-center shadow-hard hover:bg-secondary transition-colors active:translate-y-[calc(-50%+2px)] active:shadow-none"
+              aria-label="Next style"
+            >
+              <ChevronRight className="w-6 h-6 text-slate-900 dark:text-slate-100" />
+            </button>
+
+            {/* Carousel Viewport */}
+            <div className="pt-2 px-2 max-w-sm mx-auto">
+              {STYLE_CARDS.map((style, idx) => {
+                const isActive = idx === styleIdx;
+                return (
+                  <div
+                    key={style.id}
+                    className={`transition-all duration-500 ease-in-out ${
+                      isActive ? 'block opacity-100' : 'hidden opacity-0'
+                    }`}
+                  >
+                    <div className={`pop-card bg-white dark:bg-slate-800 p-6 rounded-sticker bg-dots border-4 border-black shadow-hard ${style.rotateClass}`}>
+                      <div className="flex items-center gap-4 mb-4">
+                        <div className={`w-12 h-12 rounded-xl border-4 border-black flex items-center justify-center ${style.iconBgClass} shrink-0`}>
+                          {style.icon}
+                        </div>
+                        <h3 className="font-display font-black text-2xl uppercase tracking-tight text-slate-900 dark:text-white">
+                          {style.name}
+                        </h3>
+                      </div>
+                      
+                      <div className={`aspect-square rounded-sticker border-4 border-black ${style.bgClass} mb-4 overflow-hidden relative`}>
+                        <img
+                          alt={`${style.name} Style`}
+                          className="w-full h-full object-cover transition-transform duration-300 hover:scale-105"
+                          src={style.img}
+                          loading="lazy"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Dot Indicators */}
+            <div className="flex items-center justify-center gap-3 mt-8">
+              {STYLE_CARDS.map((_, idx) => (
+                <button
+                  key={idx}
+                  onClick={() => selectStyle(idx)}
+                  className={`transition-all duration-300 rounded-full border-2 border-black ${
+                    idx === styleIdx
+                      ? 'w-8 h-4 bg-primary shadow-[2px_2px_0_0_#000]'
+                      : 'w-4 h-4 bg-white dark:bg-slate-700 hover:bg-secondary'
+                  }`}
+                  aria-label={`Go to style ${idx + 1}`}
+                />
+              ))}
+            </div>
           </div>
         </section>
 

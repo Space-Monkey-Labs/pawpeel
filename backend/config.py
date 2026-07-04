@@ -30,6 +30,38 @@ STYLE_PROMPTS = {
         "solid chroma green background, NO SHADOWS, floating without cast shadows, "
         "KEEP pet LINKNESS and fur patterns, 1024x1024, 1:1 ratio"
     ),
+    "hypebeast": (
+        "In the style of hype_style, a {pet_type} sticker, wearing an oversized "
+        "puffer jacket, chunky gold chain necklace with a bone pendant, retro colorful "
+        "sunglasses, backwards snapback hat, thick white die cut sticker border, "
+        "bold black outlines, vibrant vector pop-art illustration, solid chroma green "
+        "background, NO SHADOWS, floating without cast shadows, KEEP pet LIKENESS and "
+        "fur patterns, 1024x1024, 1:1 ratio"
+    ),
+    "royalty": (
+        "In the style of royal_style, a {pet_type} sticker, wearing highly "
+        "detailed Renaissance royal clothing, crimson velvet cape with gold trim, "
+        "ornate jeweled crown, regal and proud posture, thick white die cut sticker "
+        "border, bold black outlines, detailed storybook illustration, solid chroma "
+        "green background, NO SHADOWS, floating without cast shadows, KEEP pet LIKENESS "
+        "and fur patterns, 1024x1024, 1:1 ratio"
+    ),
+    "astronaut": (
+        "In the style of astro_style, a {pet_type} sticker, wearing a futuristic "
+        "astronaut spacesuit, reflective bubble helmet, high-tech chest plate with "
+        "a paw print logo, floating in zero gravity posture, thick white die cut "
+        "sticker border, bold black outlines, detailed comic book illustration, "
+        "solid chroma green background, NO SHADOWS, floating without cast shadows, "
+        "KEEP pet LIKENESS and fur patterns, 1024x1024, 1:1 ratio"
+    ),
+    "camper": (
+        "In the style of camp_style, a {pet_type} sticker, wearing a cozy knit "
+        "sweater, miniature hiking backpack, colorful bandana around the neck, "
+        "holding a small wooden walking stick, thick white die cut sticker border, "
+        "bold black outlines, detailed charming cartoon illustration, solid chroma "
+        "green background, NO SHADOWS, floating without cast shadows, KEEP pet LIKENESS "
+        "and fur patterns, 1024x1024, 1:1 ratio"
+    ),
 }
 
 DEFAULT_PET_TYPE = "pet"
