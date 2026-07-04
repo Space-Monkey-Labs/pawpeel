@@ -414,6 +414,163 @@ async def process_image_stream(
 
     return StreamingResponse(event_generator(), media_type="text/event-stream")
 
+# --- Admin Endpoints ---
+
+from fastapi import Header
+
+ADMIN_SECRET = os.getenv("ADMIN_SECRET", "pawpeel-admin-123")
+
+class VerifyPayload(BaseModel):
+    passcode: str
+
+class StatusUpdatePayload(BaseModel):
+    status: str
+
+@app.post("/admin/verify")
+async def admin_verify(payload: VerifyPayload):
+    if payload.passcode != ADMIN_SECRET:
+        raise HTTPException(401, "Invalid passcode")
+    return {"valid": True}
+
+@app.get("/admin/orders")
+async def get_admin_orders(x_admin_secret: str | None = Header(None)):
+    if x_admin_secret != ADMIN_SECRET:
+        raise HTTPException(401, "Unauthorized")
+    if not db:
+        raise HTTPException(500, "Firestore database not initialized")
+        
+    try:
+        docs = db.collection("orders").order_by("createdAt", direction=firestore.Query.DESCENDING).stream()
+        orders = []
+        total_sales = 0.0
+        pending_count = 0
+        printing_count = 0
+        shipped_count = 0
+        
+        for doc in docs:
+            data = doc.to_dict()
+            if "createdAt" in data and data["createdAt"]:
+                try:
+                    data["createdAt"] = data["createdAt"].isoformat()
+                except Exception:
+                    data["createdAt"] = str(data["createdAt"])
+            orders.append(data)
+            
+            # Aggregate status counts
+            status = data.get("status", "pending")
+            if status == "pending":
+                pending_count += 1
+            elif status == "printing":
+                printing_count += 1
+            elif status == "shipped":
+                shipped_count += 1
+                
+            total_sales += float(data.get("total", 0.0))
+            
+        return {
+            "orders": orders,
+            "metrics": {
+                "totalSales": total_sales,
+                "pending": pending_count,
+                "printing": printing_count,
+                "shipped": shipped_count
+            }
+        }
+    except Exception as e:
+        print(f"Error fetching admin orders: {e}")
+        raise HTTPException(500, f"Error fetching orders: {str(e)}")
+
+@app.post("/admin/orders/{order_id}/status")
+async def update_order_status(
+    order_id: str,
+    payload: StatusUpdatePayload,
+    x_admin_secret: str | None = Header(None)
+):
+    if x_admin_secret != ADMIN_SECRET:
+        raise HTTPException(401, "Unauthorized")
+    if not db:
+        raise HTTPException(500, "Firestore database not initialized")
+        
+    try:
+        doc_ref = db.collection("orders").document(order_id)
+        doc = doc_ref.get()
+        if not doc.exists:
+            raise HTTPException(404, f"Order {order_id} not found")
+            
+        order_data = doc.to_dict()
+        old_status = order_data.get("status", "pending")
+        new_status = payload.status
+        
+        # Update status in Firestore
+        doc_ref.update({"status": new_status})
+        print(f"Order {order_id} status updated from '{old_status}' to '{new_status}'")
+        
+        # If new status is shipped, trigger shipping email workflow
+        if new_status == "shipped" and old_status != "shipped":
+            customer_email = order_data.get("shipping", {}).get("email")
+            customer_name = order_data.get("shipping", {}).get("fullName", "Customer")
+            shipping_address = order_data.get("shipping", {}).get("address", "")
+            shipping_city = order_data.get("shipping", {}).get("city", "")
+            shipping_zip = order_data.get("shipping", {}).get("zip", "")
+            items = order_data.get("items", [])
+            
+            if resend.api_key and resend.api_key != "YOUR_RESEND_API_KEY_HERE" and customer_email:
+                items_html = "".join([
+                    f"<li><strong>{item.get('quantity', 1)}x</strong> {item.get('size', 'Medium')} sticker</li>"
+                    for item in items
+                ])
+                
+                html_content = f"""
+                <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; color: #333;">
+                    <div style="background-color: #000; padding: 20px; text-align: center; border-radius: 8px 8px 0 0;">
+                        <h1 style="color: white; margin: 0; text-transform: uppercase;">PawPeel</h1>
+                    </div>
+                    <div style="padding: 20px; border: 4px solid #000; border-top: none; border-radius: 0 0 8px 8px; background-color: #fff;">
+                        <h2 style="text-transform: uppercase; color: #3b82f6; margin-top: 0;">Your Order is on the Way! 🚀</h2>
+                        <p>Hi <b>{customer_name.split(' ')[0]}</b>,</p>
+                        <p>Great news! Your custom pet stickers have been printed, cut, and shipped. They are officially on their way to you!</p>
+                        
+                        <div style="background-color: #f8fafc; padding: 15px; border-radius: 8px; border: 2px solid #e2e8f0; margin: 20px 0;">
+                            <p style="margin-top: 0; font-weight: bold; font-size: 16px; text-transform: uppercase;">Order {order_id}</p>
+                            <ul style="margin-bottom: 0;">
+                                {items_html}
+                            </ul>
+                        </div>
+                        
+                        <hr style="border: none; border-top: 2px dashed #cbd5e1; margin: 20px 0;" />
+                        
+                        <h3 style="text-transform: uppercase; margin-top: 0;">Shipping details:</h3>
+                        <p style="margin-bottom: 0;">
+                            {customer_name}<br>
+                            {shipping_address}<br>
+                            {shipping_city}, {shipping_zip}
+                        </p>
+                        
+                        <p style="margin-top: 25px; font-size: 14px; color: #64748b;">
+                            Note: Shipping times vary by location, but most orders arrive within 3-7 business days.
+                        </p>
+                    </div>
+                    <div style="text-align: center; margin-top: 20px; color: #64748b; font-size: 12px; font-weight: bold;">
+                        <p>© 2026 PawPeel. All rights reserved.</p>
+                    </div>
+                </div>
+                """
+                try:
+                    resend.Emails.send({
+                        "from": "PawPeel <onboarding@resend.dev>",
+                        "to": customer_email,
+                        "subject": f"Your PawPeel Order Has Shipped! 🚀 ({order_id})",
+                        "html": html_content
+                    })
+                    print(f"Shipping confirmation email sent to {customer_email} via Resend.")
+                except Exception as e:
+                    print(f"Failed to send shipping confirmation email: {e}")
+                    
+        return {"success": True, "message": f"Order status updated to {new_status}"}
+    except Exception as e:
+        print(f"Error updating order status: {e}")
+        raise HTTPException(500, f"Error updating status: {str(e)}")
+
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 8000))
     uvicorn.run(app, host="0.0.0.0", port=port)

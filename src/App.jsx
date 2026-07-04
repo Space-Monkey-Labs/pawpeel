@@ -7,6 +7,7 @@ import CheckoutFlow from './components/CheckoutFlow'
 import HowItWorksPage from './components/HowItWorksPage'
 import GalleryPage from './components/GalleryPage'
 import SupportPage from './components/SupportPage'
+import AdminDashboard from './components/AdminDashboard'
 import { Heart, Star, Sparkles, Loader2, Check } from 'lucide-react'
 
 // Lazy load LandingPage
@@ -39,6 +40,22 @@ function App() {
     }
   }, [darkMode]);
 
+  useEffect(() => {
+    const handleHash = () => {
+      const hash = window.location.hash.replace('#', '')
+      if (hash === 'admin') {
+        setCurrentPage('admin')
+        setShowLanding(false)
+      } else if (hash !== 'admin' && currentPage === 'admin') {
+        setCurrentPage('home')
+        setShowLanding(true)
+      }
+    }
+    handleHash()
+    window.addEventListener('hashchange', handleHash)
+    return () => window.removeEventListener('hashchange', handleHash)
+  }, [currentPage]);
+
   const toggleDarkMode = () => {
     setDarkMode(!darkMode);
   };
@@ -50,6 +67,9 @@ function App() {
   };
 
   const goHome = () => {
+    if (window.location.hash === '#admin') {
+      window.history.pushState(null, '', window.location.pathname + window.location.search);
+    }
     setShowLanding(true);
     setCurrentPage('home');
     setCurrentStep(1);
@@ -132,6 +152,8 @@ function App() {
         return <GalleryPage onStart={startCreating} />;
       case 'support':
         return <SupportPage />;
+      case 'admin':
+        return <AdminDashboard onBack={goHome} />;
       default:
         return null;
     }
