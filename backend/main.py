@@ -571,6 +571,50 @@ async def update_order_status(
         print(f"Error updating order status: {e}")
         raise HTTPException(500, f"Error updating status: {str(e)}")
 
+# --- GCP Billing Notification Webhook ---
+
+class PubSubMessage(BaseModel):
+    message: dict
+    subscription: str
+
+@app.post("/webhooks/gcp-budget")
+async def gcp_budget_webhook(payload: PubSubMessage):
+    token = os.getenv("TELEGRAM_BOT_TOKEN")
+    chat_id = os.getenv("TELEGRAM_CHAT_ID")
+    if not token or not chat_id:
+        return {"ok": False, "error": "Telegram not configured"}
+
+    try:
+        data_b64 = payload.message.get("data")
+        if not data_b64:
+            return {"ok": False, "error": "No data in message"}
+            
+        data_decoded = base64.b64decode(data_b64).decode("utf-8")
+        budget_info = json.loads(data_decoded)
+        
+        display_name = budget_info.get("budgetDisplayName", "Google Cloud Budget")
+        cost = float(budget_info.get("costAmount", 0.0))
+        budget = float(budget_info.get("budgetAmount", 0.0))
+        threshold = budget_info.get("alertThresholdExceeded", 0.0)
+        
+        text = (
+            f"⚠️ *GCP Billing Alert!*\n\n"
+            f"📊 *Budget Name:* {display_name}\n"
+            f"📈 *Threshold Hit:* {int(threshold * 100)}%\n"
+            f"💰 *Current Spend:* ${cost:.2f}\n"
+            f"🎯 *Total Budget:* ${budget:.2f}"
+        )
+        
+        requests.post(
+            f"https://api.telegram.org/bot{token}/sendMessage",
+            json={"chat_id": chat_id, "text": text, "parse_mode": "Markdown"},
+            timeout=10,
+        )
+        return {"ok": True}
+    except Exception as e:
+        print(f"Failed to process billing alert: {e}")
+        return {"ok": False, "error": str(e)}
+
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 8000))
     uvicorn.run(app, host="0.0.0.0", port=port)
