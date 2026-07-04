@@ -34,18 +34,6 @@ const StyleSelector = ({ onNext, onBack, uploadedImage, setUploadedImage, fireba
       preview: 'Bright colors with exaggerated cartoon features'
     },
     {
-      id: 'hypebeast',
-      name: 'Hypebeast',
-      description: 'Urban streetwear with puffer jacket, beanies, and gold chains',
-      icon: Smile, // Or an alternative suitable icon from lucide-react if imported later
-      color: 'bg-red-100',
-      textColor: 'text-red-600',
-      iconBg: 'bg-red-200',
-      rot: '-rotate-1',
-      previewImage: '/images/styles/hypebeast-preview.png', // Update if a new preview image exists
-      preview: 'Streetwear, attitude, bright primary colors and gold'
-    },
-    {
       id: 'tactical',
       name: 'Tactical',
       description: 'Military gear style with tactical vest and helmet',
@@ -56,18 +44,6 @@ const StyleSelector = ({ onNext, onBack, uploadedImage, setUploadedImage, fireba
       rot: '-rotate-1',
       previewImage: '/images/styles/tactical-preview.png',
       preview: 'Tactical vest, helmet, and equipment'
-    },
-    {
-      id: 'test_bypass',
-      name: 'Test (Bypass API)',
-      description: 'Bypasses image generation to save credits for local testing',
-      icon: Loader2,
-      color: 'bg-slate-100',
-      textColor: 'text-slate-600',
-      iconBg: 'bg-slate-200',
-      rot: 'rotate-0',
-      previewImage: null,
-      preview: 'Returns the original image without Fal.ai'
     }
   ]
 

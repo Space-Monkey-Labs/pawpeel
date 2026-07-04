@@ -1,14 +1,12 @@
 python-dotenv
-google-genai
 fastapi
 uvicorn
 Pillow
 python-multipart
-numpy
 requests
 resend
 stripe
 firebase-admin
-rembg
+google-genai>=1.0
+numpy
 opencv-python-headless
-onnxruntime
