@@ -8,6 +8,10 @@ import HowItWorksPage from './components/HowItWorksPage'
 import GalleryPage from './components/GalleryPage'
 import SupportPage from './components/SupportPage'
 import AdminDashboard from './components/AdminDashboard'
+import PrivacyTermsPage from './components/PrivacyTermsPage'
+import RefundShippingPage from './components/RefundShippingPage'
+import Footer from './components/Footer'
+import ContactModal from './components/ContactModal'
 import { Heart, Star, Sparkles, Loader2, Check } from 'lucide-react'
 
 // Lazy load LandingPage
@@ -28,6 +32,7 @@ function App() {
     scale: 1
   })
   const [petInfo, setPetInfo] = useState({ petType: 'dog' })
+  const [showContactModal, setShowContactModal] = useState(false)
 
   // Lifted Dark Mode State
   const [darkMode, setDarkMode] = useState(false);
@@ -138,7 +143,11 @@ function App() {
           <Loader2 className="w-12 h-12 animate-spin text-primary" />
         </div>
       }>
-        <LandingPage onStart={startCreating} darkMode={darkMode} toggleDarkMode={toggleDarkMode} onNavigate={navigate} />
+        <div className="min-h-screen flex flex-col justify-between">
+          <LandingPage onStart={startCreating} darkMode={darkMode} toggleDarkMode={toggleDarkMode} onNavigate={navigate} />
+          <Footer onNavigate={navigate} onOpenContact={() => setShowContactModal(true)} />
+        </div>
+        {showContactModal && <ContactModal onClose={() => setShowContactModal(false)} />}
       </Suspense>
     )
   }
@@ -152,6 +161,10 @@ function App() {
         return <GalleryPage onStart={startCreating} />;
       case 'support':
         return <SupportPage />;
+      case 'privacy-terms':
+        return <PrivacyTermsPage />;
+      case 'refund-shipping':
+        return <RefundShippingPage />;
       case 'admin':
         return <AdminDashboard onBack={goHome} />;
       default:
@@ -162,7 +175,7 @@ function App() {
   const isSubPage = currentPage !== 'home';
 
   return (
-    <div className="min-h-screen bg-background-light text-slate-900 dark:text-slate-100 font-sans transition-colors duration-300 relative">
+    <div className="min-h-screen bg-background-light text-slate-900 dark:text-slate-100 font-sans transition-colors duration-300 relative flex flex-col justify-between">
       <div className="fixed inset-0 bg-grid pointer-events-none z-0"></div>
 
       <Header
@@ -173,70 +186,75 @@ function App() {
         currentPage={currentPage}
       />
 
-      {isSubPage ? (
-        renderPage()
-      ) : (
-        <>
-          {/* Main Container */}
-          <div className="max-w-4xl mx-auto px-4 py-8 relative z-10 pt-28">
+      <div className="flex-1">
+        {isSubPage ? (
+          renderPage()
+        ) : (
+          <>
+            {/* Main Container */}
+            <div className="max-w-4xl mx-auto px-4 py-8 relative z-10 pt-28">
 
-            {/* Sticker-style Progress Bar */}
-            <div className="mb-10 px-4">
-              <div className="relative flex items-center justify-between">
-                {/* Connecting Line */}
-                <div className="absolute left-0 top-1/2 -translate-y-1/2 w-full h-3 bg-white border-2 border-black rounded-full z-0"></div>
-                <div
-                  className="absolute left-0 top-1/2 -translate-y-1/2 h-3 bg-primary border-y-2 border-l-2 border-black rounded-full z-0 transition-all duration-500"
-                  style={{ width: `${((currentStep - 1) / (steps.length - 1)) * 100}%` }}
-                ></div>
+              {/* Sticker-style Progress Bar */}
+              <div className="mb-10 px-4">
+                <div className="relative flex items-center justify-between">
+                  {/* Connecting Line */}
+                  <div className="absolute left-0 top-1/2 -translate-y-1/2 w-full h-3 bg-white border-2 border-black rounded-full z-0"></div>
+                  <div
+                    className="absolute left-0 top-1/2 -translate-y-1/2 h-3 bg-primary border-y-2 border-l-2 border-black rounded-full z-0 transition-all duration-500"
+                    style={{ width: `${((currentStep - 1) / (steps.length - 1)) * 100}%` }}
+                  ></div>
 
-                {steps.map((step, index) => {
-                  const isActive = currentStep >= step.id;
-                  const isCurrent = currentStep === step.id;
+                  {steps.map((step, index) => {
+                    const isActive = currentStep >= step.id;
+                    const isCurrent = currentStep === step.id;
 
-                  return (
-                    <div key={step.id} className="relative z-10 flex flex-col items-center group cursor-default">
-                      <div
-                        className={`
-                          w-12 h-12 rounded-full flex items-center justify-center border-4 border-black transition-all duration-300
-                          ${isActive
-                            ? 'bg-primary text-white shadow-hard scale-110'
-                            : 'bg-white text-gray-400'
-                          }
-                          ${isCurrent ? 'rotate-[-6deg]' : ''}
-                        `}
-                      >
-                        {currentStep > step.id ? (
-                          <Check className="w-6 h-6 stroke-[4]" />
-                        ) : (
-                          <span className="font-display font-black text-lg">{step.id}</span>
-                        )}
+                    return (
+                      <div key={step.id} className="relative z-10 flex flex-col items-center group cursor-default">
+                        <div
+                          className={`
+                            w-12 h-12 rounded-full flex items-center justify-center border-4 border-black transition-all duration-300
+                            ${isActive
+                              ? 'bg-primary text-white shadow-hard scale-110'
+                              : 'bg-white text-gray-400'
+                            }
+                            ${isCurrent ? 'rotate-[-6deg]' : ''}
+                          `}
+                        >
+                          {currentStep > step.id ? (
+                            <Check className="w-6 h-6 stroke-[4]" />
+                          ) : (
+                            <span className="font-display font-black text-lg">{step.id}</span>
+                          )}
+                        </div>
+                        <span className={`
+                          absolute top-14 font-display font-bold text-sm uppercase tracking-wide
+                          ${isActive ? 'text-black dark:text-white' : 'text-gray-400'}
+                        `}>
+                          {step.title}
+                        </span>
                       </div>
-                      <span className={`
-                        absolute top-14 font-display font-bold text-sm uppercase tracking-wide
-                        ${isActive ? 'text-black dark:text-white' : 'text-gray-400'}
-                      `}>
-                        {step.title}
-                      </span>
-                    </div>
-                  );
-                })}
+                    );
+                  })}
+                </div>
               </div>
+
+              {/* Main Content Card */}
+              <div className="bg-white dark:bg-slate-800 rounded-custom border-4 border-black shadow-hard p-6 md:p-10 relative overflow-hidden">
+                <div className="absolute top-0 left-0 w-full h-2 bg-gradient-to-r from-primary via-secondary to-kawaii"></div>
+                {getCurrentComponent()}
+              </div>
+
             </div>
 
-            {/* Main Content Card */}
-            <div className="bg-white dark:bg-slate-800 rounded-custom border-4 border-black shadow-hard p-6 md:p-10 relative overflow-hidden">
-              <div className="absolute top-0 left-0 w-full h-2 bg-gradient-to-r from-primary via-secondary to-kawaii"></div>
-              {getCurrentComponent()}
-            </div>
+            {/* Background decorations */}
+            <div className="fixed top-32 right-10 w-6 h-6 rounded-full bg-secondary border-4 border-black rotate-45 pointer-events-none z-0"></div>
+            <div className="fixed bottom-10 left-10 w-8 h-8 rounded-lg bg-kawaii border-4 border-black -rotate-12 pointer-events-none z-0"></div>
+          </>
+        )}
+      </div>
 
-          </div>
-
-          {/* Background decorations */}
-          <div className="fixed top-32 right-10 w-6 h-6 rounded-full bg-secondary border-4 border-black rotate-45 pointer-events-none z-0"></div>
-          <div className="fixed bottom-10 left-10 w-8 h-8 rounded-lg bg-kawaii border-4 border-black -rotate-12 pointer-events-none z-0"></div>
-        </>
-      )}
+      <Footer onNavigate={navigate} onOpenContact={() => setShowContactModal(true)} />
+      {showContactModal && <ContactModal onClose={() => setShowContactModal(false)} />}
     </div>
   )
 }

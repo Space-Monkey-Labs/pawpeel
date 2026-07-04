@@ -1,8 +1,8 @@
+import { getApiUrl } from './apiConfig';
+
 // Simulates an API call to process an order
 export const processOrder = async (orderDetails) => {
-    const apiUrl = import.meta.env.DEV 
-        ? 'http://localhost:8000/order' 
-        : 'https://pawpeel-production.up.railway.app/order';
+    const apiUrl = getApiUrl('/order');
         
     try {
         const response = await fetch(apiUrl, {

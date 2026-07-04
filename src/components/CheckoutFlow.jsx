@@ -1,10 +1,10 @@
-import React, { useState } from 'react'
-import { ArrowLeft, ShoppingCart, CreditCard, Truck, Shield, Plus, Minus, Check, Loader2, PartyPopper } from 'lucide-react'
+import React, { useState, useEffect } from 'react'
+import { ArrowLeft, CreditCard, Truck, Shield, Plus, Minus, Loader2, PartyPopper } from 'lucide-react'
 import { processOrder } from '../services/mockApi'
 import Confetti from 'react-confetti'
 import { Elements, PaymentElement, useStripe, useElements } from '@stripe/react-stripe-js';
 import { loadStripe } from '@stripe/stripe-js';
-import { useEffect } from 'react';
+import { getApiUrl } from '../services/apiConfig';
 
 const stripePromise = loadStripe(import.meta.env.VITE_STRIPE_PUBLIC_KEY || 'pk_test_dummy');
 
@@ -13,17 +13,28 @@ const CheckoutFlowInner = ({
   uploadedImage,
   selectedStyle,
   customization,
-  clientSecret,
-  firebaseUrl
+  firebaseUrl,
+  quantity,
+  setQuantity,
+  shipping,
+  setShipping,
+  total,
+  subtotal,
+  discountAmount,
+  discountPercent,
+  basePrice,
+  shippingPrice,
+  sizes,
+  shippingOptions
 }) => {
-  const [quantity, setQuantity] = useState(1)
-  const [shipping, setShipping] = useState('standard')
   const [isProcessing, setIsProcessing] = useState(false)
   const [orderComplete, setOrderComplete] = useState(null)
   const [shippingDetails, setShippingDetails] = useState({
     fullName: '',
     address: '',
+    address2: '',
     city: '',
+    state: '',
     zip: '',
     email: ''
   })
@@ -39,35 +50,13 @@ const CheckoutFlowInner = ({
     }))
   }
 
-  const isFormValid = Object.values(shippingDetails).every(val => val.trim() !== '')
-
-  const sizes = [
-    { id: 'small', name: 'Small', size: '3" × 3"', price: 7.99 },
-    { id: 'medium', name: 'Medium', size: '4" × 4"', price: 8.99 },
-    { id: 'large', name: 'Large', size: '5.5" × 5.5"', price: 11.99 }
-  ]
-
-  const shippingOptions = [
-    { id: 'standard', name: 'Standard', time: '5-7 business days', price: 4.29 },
-    { id: 'express', name: 'Express', time: '2-3 business days', price: 7.99 },
-    { id: 'overnight', name: 'Overnight', time: 'Next business day', price: 15.99 }
-  ]
-
-  const getDiscountPercent = (qty) => {
-    if (qty >= 5) return 0.25;
-    if (qty >= 3) return 0.15;
-    if (qty >= 2) return 0.05;
-    return 0;
-  }
-
-  const basePrice = sizes.find(s => s.id === customization.size)?.price || 7.99
-  const shippingPrice = shippingOptions.find(s => s.id === shipping)?.price || 4.29
-  
-  const discountPercent = getDiscountPercent(quantity)
-  const subtotalBeforeDiscount = basePrice * quantity
-  const discountAmount = subtotalBeforeDiscount * discountPercent
-  const subtotal = subtotalBeforeDiscount - discountAmount
-  const total = subtotal + shippingPrice
+  const isFormValid = 
+    shippingDetails.fullName.trim() !== '' &&
+    shippingDetails.email.trim() !== '' &&
+    shippingDetails.address.trim() !== '' &&
+    shippingDetails.city.trim() !== '' &&
+    shippingDetails.state.trim() !== '' &&
+    shippingDetails.zip.trim() !== ''
 
   const handleQuantityChange = (change) => {
     const newQuantity = Math.max(1, quantity + change)
@@ -81,7 +70,7 @@ const CheckoutFlowInner = ({
 
     setIsProcessing(true)
 
-    // Confirm Payment with Stripe
+    // Confirm validation in Elements (submits form)
     const { error: submitError } = await elements.submit();
     if (submitError) {
       console.error("Stripe submit error:", submitError);
@@ -89,10 +78,39 @@ const CheckoutFlowInner = ({
       return;
     }
 
-    // Now we confirm the payment intent securely
-    // In sandbox, if we use a dummy clientSecret, elements.submit() passes, 
-    // but confirmPayment might fail if it's not a real clientSecret. 
-    // We will bypass for dummy secrets to allow frontend testing without backend keys
+    // Call backend to create the PaymentIntent (this generates ORD-xxxxx and clientSecret)
+    let clientSecret = '';
+    let orderId = '';
+    try {
+      const response = await fetch(getApiUrl('/create-payment-intent'), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          total: total,
+          shipping: shippingDetails,
+          items: [{ size: customization.size, quantity }],
+          imageUrl: firebaseUrl
+        })
+      });
+
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+      }
+      
+      const data = await response.json();
+      if (data.error) {
+        throw new Error(data.error);
+      }
+      clientSecret = data.clientSecret;
+      orderId = data.orderId;
+    } catch (err) {
+      console.error("Failed to create payment intent:", err);
+      setIsProcessing(false);
+      alert("Error setting up payment: " + err.message);
+      return;
+    }
+
+    // Confirm Payment with Stripe
     if (!clientSecret || clientSecret === 'pi_123_secret_456') {
       console.log('Skipping Stripe confirmPayment due to dummy test secret');
     } else {
@@ -100,7 +118,7 @@ const CheckoutFlowInner = ({
         elements,
         clientSecret: clientSecret,
         confirmParams: {
-          return_url: window.location.href, // Not actually used since we use redirect: 'if_required' usually, but required by API
+          return_url: window.location.href,
         },
         redirect: 'if_required'
       });
@@ -112,8 +130,9 @@ const CheckoutFlowInner = ({
       }
     }
 
-    // Save order in backend
+    // Save order in backend (client-side fallback/confirmation)
     const result = await processOrder({
+      orderId: orderId,
       items: [{ size: customization.size, quantity }],
       shipping: shippingDetails,
       total: total,
@@ -328,14 +347,30 @@ const CheckoutFlowInner = ({
                 onChange={handleInputChange}
                 className="w-full p-4 rounded-xl border-4 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-bold focus:border-black focus:outline-none transition-colors"
               />
-              <div className="grid grid-cols-2 gap-4">
+              <input
+                type="text"
+                name="address2"
+                placeholder="Apartment, Suite, Unit, etc. (Optional)"
+                value={shippingDetails.address2}
+                onChange={handleInputChange}
+                className="w-full p-4 rounded-xl border-4 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-bold focus:border-black focus:outline-none transition-colors"
+              />
+              <div className="grid grid-cols-3 gap-4">
                 <input
                   type="text"
                   name="city"
                   placeholder="City"
                   value={shippingDetails.city}
                   onChange={handleInputChange}
-                  className="w-full p-4 rounded-xl border-4 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-bold focus:border-black focus:outline-none transition-colors"
+                  className="col-span-1 p-4 rounded-xl border-4 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-bold focus:border-black focus:outline-none transition-colors"
+                />
+                <input
+                  type="text"
+                  name="state"
+                  placeholder="State / Prov"
+                  value={shippingDetails.state}
+                  onChange={handleInputChange}
+                  className="col-span-1 p-4 rounded-xl border-4 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-bold focus:border-black focus:outline-none transition-colors"
                 />
                 <input
                   type="text"
@@ -343,7 +378,7 @@ const CheckoutFlowInner = ({
                   placeholder="ZIP / Postal"
                   value={shippingDetails.zip}
                   onChange={handleInputChange}
-                  className="w-full p-4 rounded-xl border-4 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-bold focus:border-black focus:outline-none transition-colors"
+                  className="col-span-1 p-4 rounded-xl border-4 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-bold focus:border-black focus:outline-none transition-colors"
                 />
               </div>
             </div>
@@ -408,7 +443,7 @@ const CheckoutFlowInner = ({
           {/* Trust Badges */}
           <div className="text-center">
             <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-slate-400 bg-slate-100 dark:bg-slate-800 px-4 py-2 rounded-full">
-              <Shield className="w-4 h-4" />
+              <Shield className="w-4 h-4 text-slate-400" />
               <span>Secure Checkout • SSL Encrypted</span>
             </div>
           </div>
@@ -460,66 +495,63 @@ const CheckoutFlowInner = ({
 }
 
 const CheckoutFlow = (props) => {
-  const [clientSecret, setClientSecret] = useState('');
-  const [error, setError] = useState('');
+  const [quantity, setQuantity] = useState(1)
+  const [shipping, setShipping] = useState('standard')
 
-  // We need to calculate total here to get the PaymentIntent, or we just pass a base total.
-  // For simplicity in this structure, we'll fetch an intent immediately with a base amount 
-  // and Stripe Elements will mount. In a production app, updating quantity should refresh the intent.
-  useEffect(() => {
-    const apiUrl = import.meta.env.DEV 
-        ? 'http://localhost:8000/create-payment-intent' 
-        : 'https://pawpeel-production.up.railway.app/create-payment-intent';
-        
-    fetch(apiUrl, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ total: 10.00 })
-    })
-      .then((res) => {
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        return res.json();
-      })
-      .then((data) => {
-        if (data.error) {
-          throw new Error(data.error);
-        }
-        if (data.clientSecret) {
-          setClientSecret(data.clientSecret);
-        } else {
-          throw new Error('No client secret received');
-        }
-      })
-      .catch((err) => {
-        console.error(err);
-        setError(err.message || 'Unknown error');
-      });
-  }, []);
+  const sizes = [
+    { id: 'small', name: 'Small', size: '3" × 3"', price: 7.99 },
+    { id: 'medium', name: 'Medium', size: '4" × 4"', price: 8.99 },
+    { id: 'large', name: 'Large', size: '5.5" × 5.5"', price: 11.99 }
+  ]
 
-  if (error) {
-    return (
-      <div className="flex flex-col flex-1 items-center justify-center py-20 text-center animate-slide-up">
-        <h2 className="text-2xl font-display font-black text-red-500 uppercase mb-4">Checkout Error</h2>
-        <p className="text-slate-600 dark:text-slate-300 font-bold mb-6 max-w-md">{error}</p>
-        <p className="text-slate-500 text-sm">Please verify your internet connection, disable ad-blockers for this site, or try again later.</p>
-      </div>
-    );
+  const shippingOptions = [
+    { id: 'standard', name: 'Standard', time: '5-7 business days', price: 4.29 },
+    { id: 'express', name: 'Express', time: '2-3 business days', price: 7.99 },
+    { id: 'overnight', name: 'Overnight', time: 'Next business day', price: 15.99 }
+  ]
+
+  const getDiscountPercent = (qty) => {
+    if (qty >= 5) return 0.25;
+    if (qty >= 3) return 0.15;
+    if (qty >= 2) return 0.05;
+    return 0;
   }
 
-  if (!clientSecret) {
-    return (
-      <div className="flex flex-col flex-1 items-center justify-center py-20 animate-pulse">
-        <Loader2 className="w-12 h-12 text-primary animate-spin mb-4" />
-        <h2 className="text-2xl font-display font-black text-slate-900 dark:text-white uppercase">Setting up secure checkout...</h2>
-      </div>
-    );
+  const basePrice = sizes.find(s => s.id === props.customization.size)?.price || 8.99
+  const shippingPrice = shippingOptions.find(s => s.id === shipping)?.price || 4.29
+  
+  const discountPercent = getDiscountPercent(quantity)
+  const subtotalBeforeDiscount = basePrice * quantity
+  const discountAmount = subtotalBeforeDiscount * discountPercent
+  const subtotal = subtotalBeforeDiscount - discountAmount
+  const total = subtotal + shippingPrice
+
+  const options = {
+    mode: 'payment',
+    amount: Math.round(total * 100),
+    currency: 'usd',
+    appearance: { theme: 'stripe' }
   }
 
   return (
-    <Elements stripe={stripePromise} options={{ clientSecret, appearance: { theme: 'stripe' } }}>
-      <CheckoutFlowInner {...props} clientSecret={clientSecret} />
+    <Elements stripe={stripePromise} options={options}>
+      <CheckoutFlowInner 
+        {...props} 
+        quantity={quantity}
+        setQuantity={setQuantity}
+        shipping={shipping}
+        setShipping={setShipping}
+        total={total}
+        subtotal={subtotal}
+        discountAmount={discountAmount}
+        discountPercent={discountPercent}
+        basePrice={basePrice}
+        shippingPrice={shippingPrice}
+        sizes={sizes}
+        shippingOptions={shippingOptions}
+      />
     </Elements>
-  );
+  )
 }
 
 export default CheckoutFlow

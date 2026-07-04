@@ -10,7 +10,7 @@ import json
 import base64
 import requests
 from dotenv import load_dotenv
-from fastapi import FastAPI, UploadFile, File, Form, HTTPException
+from fastapi import FastAPI, UploadFile, File, Form, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response, StreamingResponse
 import uvicorn
@@ -130,32 +130,132 @@ class OrderItem(BaseModel):
 class ShippingDetails(BaseModel):
     fullName: str
     address: str
+    address2: str | None = None
     city: str
+    state: str
     zip: str
     email: str
 
 class OrderPayload(BaseModel):
+    orderId: str | None = None
     items: list[OrderItem]
     shipping: ShippingDetails
     total: float
     imageUrl: str | None = None
 
-@app.post("/order")
-async def place_order(payload: OrderPayload):
+# --- InMemory IP-Based Rate Limiter ---
+import time
+from collections import defaultdict
+
+class InMemoryRateLimiter:
+    def __init__(self, limit: int, window: int):
+        self.limit = limit
+        self.window = window
+        self.requests = defaultdict(list)
+
+    def is_allowed(self, ip: str) -> bool:
+        now = time.time()
+        # Keep only requests within the sliding window
+        self.requests[ip] = [t for t in self.requests[ip] if now - t < self.window]
+        if len(self.requests[ip]) >= self.limit:
+            return False
+        self.requests[ip].append(now)
+        return True
+
+# Rate limit: max 5 generations per minute per IP
+generation_limiter = InMemoryRateLimiter(limit=5, window=60)
+
+
+# --- Reusable Order Fulfillment Helper ---
+async def fulfill_order(order_id: str, data: dict, total_amount: float):
+    # Deduplication: check if order exists in Firestore
+    if db:
+        try:
+            doc_ref = db.collection("orders").document(order_id)
+            doc = doc_ref.get()
+            if doc.exists:
+                print(f"Order {order_id} already exists. Skipping duplicate fulfillment.")
+                return
+            
+            # Map webhook flat keys or model dump to standard shipping dictionary
+            shipping_info = {
+                "fullName": data.get("shipping_fullName", data.get("fullName", "")),
+                "email": data.get("shipping_email", data.get("email", "")),
+                "address": data.get("shipping_address", data.get("address", "")),
+                "address2": data.get("shipping_address2", data.get("address2", "")) or None,
+                "city": data.get("shipping_city", data.get("city", "")),
+                "state": data.get("shipping_state", data.get("state", "")),
+                "zip": data.get("shipping_zip", data.get("zip", ""))
+            } if "shipping_fullName" in data else data.get("shipping", {})
+
+            # Parse items from JSON string if coming from Stripe metadata
+            items_list = data.get("items", [])
+            if isinstance(items_list, str):
+                try:
+                    items_list = json.loads(items_list)
+                except Exception:
+                    pass
+
+            doc_ref.set({
+                "orderId": order_id,
+                "shipping": shipping_info,
+                "items": items_list,
+                "total": total_amount,
+                "imageUrl": data.get("imageUrl"),
+                "status": "pending",
+                "createdAt": firestore.SERVER_TIMESTAMP
+            })
+            print(f"Order {order_id} saved to Firestore via fulfillment.")
+        except Exception as e:
+            print(f"Firestore fulfillment save failed: {e}")
+    
+    # Telegram Notification
     token = os.getenv("TELEGRAM_BOT_TOKEN")
     chat_id = os.getenv("TELEGRAM_CHAT_ID")
-    
-    order_id = f"ORD-{random.randint(10000, 99999)}"
-    
     if token and chat_id:
-        items_str = "\n".join([f"- {item.quantity}x {item.size} sticker" for item in payload.items])
+        shipping_name = data.get("shipping_fullName", "")
+        if not shipping_name and "shipping" in data:
+            shipping_name = data["shipping"].get("fullName", "")
+        
+        shipping_email = data.get("shipping_email", "")
+        if not shipping_email and "shipping" in data:
+            shipping_email = data["shipping"].get("email", "")
+            
+        shipping_addr = data.get("shipping_address", "")
+        shipping_addr2 = data.get("shipping_address2", "")
+        shipping_city = data.get("shipping_city", "")
+        shipping_state = data.get("shipping_state", "")
+        shipping_zip = data.get("shipping_zip", "")
+        
+        if not shipping_addr and "shipping" in data:
+            shipping_info = data["shipping"]
+            shipping_addr = shipping_info.get("address", "")
+            shipping_addr2 = shipping_info.get("address2", "")
+            shipping_city = shipping_info.get("city", "")
+            shipping_state = shipping_info.get("state", "")
+            shipping_zip = shipping_info.get("zip", "")
+            
+        addr_lines = [shipping_addr]
+        if shipping_addr2:
+            addr_lines.append(shipping_addr2)
+        addr_lines.append(f"{shipping_city}, {shipping_state} {shipping_zip}")
+        shipping_addr = ", ".join([l for l in addr_lines if l])
+
+        items_list = data.get("items", [])
+        if isinstance(items_list, str):
+            try:
+                items_list = json.loads(items_list)
+            except Exception:
+                pass
+        items_str = "\n".join([f"- {item.get('quantity', 1)}x {item.get('size', 'medium')} sticker" for item in items_list])
+        
         text = (
             f"🛍️ *New PawPeel Order!* ({order_id})\n\n"
-            f"👤 *Customer:* {payload.shipping.fullName}\n"
-            f"✉️ *Email:* {payload.shipping.email}\n"
-            f"📍 *Shipping:* {payload.shipping.address}, {payload.shipping.city} {payload.shipping.zip}\n\n"
+            f"👤 *Customer:* {shipping_name}\n"
+            f"✉️ *Email:* {shipping_email}\n"
+            f"📍 *Shipping:* {shipping_addr}\n\n"
             f"📦 *Items:*\n{items_str}\n\n"
-            f"💰 *Total:* ${payload.total:.2f}"
+            f"💰 *Total:* ${total_amount:.2f}"
         )
         try:
             resp = requests.post(
@@ -167,13 +267,47 @@ async def place_order(payload: OrderPayload):
         except Exception as e:
             print(f"Telegram send failed: {e}")
 
-    # -- Email via Resend --
+    # Email via Resend (from official@pawpeel.com)
     if resend.api_key and resend.api_key != "YOUR_RESEND_API_KEY_HERE":
+        shipping_email = data.get("shipping_email", "")
+        if not shipping_email and "shipping" in data:
+            shipping_email = data["shipping"].get("email", "")
+        
+        shipping_name = data.get("shipping_fullName", "")
+        if not shipping_name and "shipping" in data:
+            shipping_name = data["shipping"].get("fullName", "")
+            
+        items_list = data.get("items", [])
+        if isinstance(items_list, str):
+            try:
+                items_list = json.loads(items_list)
+            except Exception:
+                pass
         items_html = "".join([
-            f"<li><strong>{item.quantity}x</strong> {item.size} sticker</li>"
-            for item in payload.items
+            f"<li><strong>{item.get('quantity', 1)}x</strong> {item.get('size', 'medium')} sticker</li>"
+            for item in items_list
         ])
         
+        shipping_addr_html = data.get("shipping_address", "")
+        shipping_addr2 = data.get("shipping_address2", "")
+        shipping_city = data.get("shipping_city", "")
+        shipping_state = data.get("shipping_state", "")
+        shipping_zip = data.get("shipping_zip", "")
+
+        if not shipping_addr_html and "shipping" in data:
+            shipping_info = data["shipping"]
+            shipping_addr_html = shipping_info.get("address", "")
+            shipping_addr2 = shipping_info.get("address2", "")
+            shipping_city = shipping_info.get("city", "")
+            shipping_state = shipping_info.get("state", "")
+            shipping_zip = shipping_info.get("zip", "")
+
+        addr_parts = [shipping_name, shipping_addr_html]
+        if shipping_addr2:
+            addr_parts.append(shipping_addr2)
+        addr_parts.append(f"{shipping_city}, {shipping_state} {shipping_zip}")
+        shipping_addr_html = "<br>".join([p for p in addr_parts if p])
+
         html_content = f"""
         <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; color: #333;">
             <div style="background-color: #000; padding: 20px; text-align: center; border-radius: 8px 8px 0 0;">
@@ -181,7 +315,7 @@ async def place_order(payload: OrderPayload):
             </div>
             <div style="padding: 20px; border: 4px solid #000; border-top: none; border-radius: 0 0 8px 8px; background-color: #fff;">
                 <h2 style="text-transform: uppercase;">Order Confirmed! 🎉</h2>
-                <p>Hi <b>{payload.shipping.fullName.split(' ')[0]}</b>,</p>
+                <p>Hi <b>{shipping_name.split(' ')[0] if shipping_name else 'there'}</b>,</p>
                 <p>We're getting your custom stickers ready! Here are your order details:</p>
                 
                 <div style="background-color: #f8fafc; padding: 15px; border-radius: 8px; border: 2px solid #e2e8f0; margin: 20px 0;">
@@ -191,15 +325,13 @@ async def place_order(payload: OrderPayload):
                     </ul>
                 </div>
                 
-                <p><strong>Total Paid:</strong> ${payload.total:.2f}</p>
+                <p><strong>Total Paid:</strong> ${total_amount:.2f}</p>
                 
                 <hr style="border: none; border-top: 2px dashed #cbd5e1; margin: 20px 0;" />
                 
                 <h3 style="text-transform: uppercase;">Shipping to:</h3>
                 <p style="margin-bottom: 0;">
-                    {payload.shipping.fullName}<br>
-                    {payload.shipping.address}<br>
-                    {payload.shipping.city}, {payload.shipping.zip}
+                    {shipping_addr_html}
                 </p>
             </div>
             <div style="text-align: center; margin-top: 20px; color: #64748b; font-size: 12px; font-weight: bold;">
@@ -210,67 +342,132 @@ async def place_order(payload: OrderPayload):
         
         try:
             resend.Emails.send({
-                "from": "PawPeel <onboarding@resend.dev>",
-                "to": payload.shipping.email,
+                "from": "PawPeel <official@updates.pawpeel.com>",
+                "to": shipping_email,
                 "subject": f"Your PawPeel Order Confirmed! ({order_id})",
                 "html": html_content
             })
             print("Resend email dispatched successfully.")
         except Exception as e:
             print(f"Resend email failed: {e}")
-            
-    # -- Save to Firestore --
-    if db:
-        try:
-            doc_ref = db.collection("orders").document(order_id)
-            doc_ref.set({
-                "orderId": order_id,
-                "shipping": payload.shipping.model_dump(),
-                "items": [item.model_dump() for item in payload.items],
-                "total": payload.total,
-                "imageUrl": payload.imageUrl,
-                "status": "pending",
-                "createdAt": firestore.SERVER_TIMESTAMP
-            })
-            print(f"Order {order_id} saved to Firestore.")
-        except Exception as e:
-            print(f"Firestore save failed: {e}")
 
+
+@app.post("/order")
+async def place_order(payload: OrderPayload):
+    order_id = payload.orderId or f"ORD-{random.randint(10000, 99999)}"
+    
+    # Map payload to fulfillment helper structure
+    fulfillment_data = {
+        "shipping": payload.shipping.model_dump(),
+        "items": [item.model_dump() for item in payload.items],
+        "imageUrl": payload.imageUrl
+    }
+    
+    await fulfill_order(order_id, fulfillment_data, payload.total)
+    
     return {
         "success": True,
         "orderId": order_id,
         "message": "Order processed successfully!"
     }
 
+
 @app.post("/create-payment-intent")
 async def create_payment_intent(payload: dict):
     try:
         total = payload.get("total", 0)
+        shipping = payload.get("shipping", {})
+        items = payload.get("items", [])
+        image_url = payload.get("imageUrl", "")
+        
         # Convert total to cents
         amount = int(total * 100)
+        order_id = f"ORD-{random.randint(10000, 99999)}"
+        
+        # Serialize fields for Stripe metadata (which requires flat string key-value pairs)
+        metadata = {
+            "orderId": order_id,
+            "imageUrl": image_url or "",
+            "total": str(total),
+            "shipping_fullName": shipping.get("fullName", ""),
+            "shipping_email": shipping.get("email", ""),
+            "shipping_address": shipping.get("address", ""),
+            "shipping_address2": shipping.get("address2", "") or "",
+            "shipping_city": shipping.get("city", ""),
+            "shipping_state": shipping.get("state", ""),
+            "shipping_zip": shipping.get("zip", ""),
+            "items": json.dumps(items)
+        }
         
         if not stripe.api_key or stripe.api_key == "sk_test_...":
-            return {"clientSecret": "pi_123_secret_456"}
+            return {
+                "clientSecret": "pi_123_secret_456",
+                "orderId": order_id
+            }
 
         intent = stripe.PaymentIntent.create(
             amount=amount,
             currency="usd",
             automatic_payment_methods={"enabled": True},
+            metadata=metadata
         )
-        return {"clientSecret": intent.client_secret}
+        return {
+            "clientSecret": intent.client_secret,
+            "orderId": order_id
+        }
     except Exception as e:
         print(f"Failed to create payment intent: {e}")
         return {"error": str(e)}, 400
 
-# --- Specification Route /v2/generate ---
+
+@app.post("/webhooks/stripe")
+async def stripe_webhook(request: Request):
+    payload = await request.body()
+    sig_header = request.headers.get("stripe-signature")
+    webhook_secret = os.getenv("STRIPE_WEBHOOK_SECRET")
+
+    # In sandbox/local, verify only if secret is present
+    if not webhook_secret:
+        print("Warning: STRIPE_WEBHOOK_SECRET is not set. Webhook verification skipped (insecure).")
+        try:
+            event = json.loads(payload)
+        except Exception:
+            raise HTTPException(status_code=400, detail="Invalid JSON payload")
+    else:
+        try:
+            event = stripe.Webhook.construct_event(
+                payload, sig_header, webhook_secret
+            )
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Invalid payload")
+        except stripe.error.SignatureVerificationError:
+            raise HTTPException(status_code=400, detail="Invalid signature")
+
+    if event.get("type") == "payment_intent.succeeded":
+        payment_intent = event["data"]["object"]
+        metadata = payment_intent.get("metadata", {})
+        order_id = metadata.get("orderId")
+        if order_id:
+            total_amount = float(metadata.get("total", payment_intent.get("amount", 0) / 100.0))
+            await fulfill_order(order_id, metadata, total_amount)
+            print(f"Stripe webhook successfully fulfilled order {order_id}")
+        else:
+            print("Webhook payment_intent.succeeded received but no orderId in metadata.")
+
+    return {"status": "success"}
 
 @app.post("/v2/generate")
 async def generate(
+    request: Request,
     photo: UploadFile = File(...),
     style: str = Form("tactical"),
     pet_type: str = Form("pet"),
     transparent: bool = Form(True),
 ):
+    ip = request.client.host if request.client else "unknown"
+    if not generation_limiter.is_allowed(ip):
+        raise HTTPException(status_code=429, detail="Too many image generation requests. Please wait a minute before trying again.")
+
     if style not in STYLE_PROMPTS:
         raise HTTPException(400, f"Unknown style '{style}'. Available: {list(STYLE_PROMPTS)}")
     photo_bytes = await photo.read()
@@ -291,10 +488,15 @@ async def generate(
 
 @app.post("/process-image")
 async def process_image(
+    request: Request,
     file: UploadFile = File(...),
     style: str = Form("tactical"),
     pet_type: str = Form("dog"),
 ):
+    ip = request.client.host if request.client else "unknown"
+    if not generation_limiter.is_allowed(ip):
+        raise HTTPException(status_code=429, detail="Too many image generation requests. Please wait a minute before trying again.")
+
     if style == "test_bypass":
         print("Bypassing generation for testing.")
         image_data = await file.read()
@@ -318,10 +520,15 @@ async def process_image(
 
 @app.post("/process-image-stream")
 async def process_image_stream(
+    request: Request,
     file: UploadFile = File(...),
     style: str = Form("tactical"),
     pet_type: str = Form("dog"),
 ):
+    ip = request.client.host if request.client else "unknown"
+    if not generation_limiter.is_allowed(ip):
+        raise HTTPException(status_code=429, detail="Too many image generation requests. Please wait a minute before trying again.")
+
     photo_bytes = await file.read()
 
     async def event_generator():
@@ -367,7 +574,7 @@ async def process_image_stream(
         import asyncio
 
         try:
-            yield send_event("generating", f"Generating '{style.title()}' sticker with Gemini...", 60)
+            yield send_event("generating", f"Generating '{style.title()}' sticker...", 60)
             
             # Run the synchronous generate_sticker in a thread pool
             sticker_green = await asyncio.to_thread(
@@ -557,7 +764,7 @@ async def update_order_status(
                 """
                 try:
                     resend.Emails.send({
-                        "from": "PawPeel <onboarding@resend.dev>",
+                        "from": "PawPeel <official@updates.pawpeel.com>",
                         "to": customer_email,
                         "subject": f"Your PawPeel Order Has Shipped! 🚀 ({order_id})",
                         "html": html_content

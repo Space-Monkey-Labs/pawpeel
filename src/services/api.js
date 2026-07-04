@@ -1,10 +1,12 @@
+import { getApiUrl } from './apiConfig';
+
 export const processImage = async (imageFile, styleId = 'tactical', petType = 'dog') => {
     const formData = new FormData()
     formData.append('file', imageFile)
     formData.append('style', styleId)
     formData.append('pet_type', petType)
 
-    const apiUrl = import.meta.env.DEV ? 'http://localhost:8000/process-image' : 'https://pawpeel-production.up.railway.app/process-image'
+    const apiUrl = getApiUrl('/process-image')
 
     try {
         const response = await fetch(apiUrl, {
@@ -31,7 +33,7 @@ export const processImageWithProgress = async (imageFile, styleId = 'tactical', 
     formData.append('style', styleId)
     formData.append('pet_type', petType)
 
-    const apiUrl = import.meta.env.DEV ? 'http://localhost:8000/process-image-stream' : 'https://pawpeel-production.up.railway.app/process-image-stream'
+    const apiUrl = getApiUrl('/process-image-stream')
 
     const response = await fetch(apiUrl, {
         method: 'POST',

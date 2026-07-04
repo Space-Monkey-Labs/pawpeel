@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { X, Send, Check, MessageCircle } from 'lucide-react';
+import { getApiUrl } from '../services/apiConfig';
 
 const ContactModal = ({ onClose }) => {
     const [form, setForm] = useState({ name: '', email: '', message: '' });
@@ -9,9 +10,7 @@ const ContactModal = ({ onClose }) => {
         e.preventDefault();
         setStatus('sending');
         try {
-            const apiUrl = import.meta.env.DEV 
-                ? 'http://localhost:8000/contact' 
-                : 'https://pawpeel-production.up.railway.app/contact';
+            const apiUrl = getApiUrl('/contact');
             const res = await fetch(apiUrl, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },

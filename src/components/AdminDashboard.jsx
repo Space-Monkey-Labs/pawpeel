@@ -1,9 +1,6 @@
 import React, { useState, useEffect } from 'react'
 import { ArrowLeft, RefreshCw, LogOut, Shield, ShieldCheck, Download, Search, CheckCircle, Clock, Truck, ChevronRight, X, Loader2, Archive, Trash2 } from 'lucide-react'
-
-const API_BASE_URL = import.meta.env.DEV 
-  ? 'http://localhost:8000' 
-  : 'https://pawpeel-production.up.railway.app'
+import { API_BASE_URL } from '../services/apiConfig'
 
 const AdminDashboard = ({ onBack }) => {
   const [passcode, setPasscode] = useState('')
@@ -18,6 +15,9 @@ const AdminDashboard = ({ onBack }) => {
   const [selectedOrder, setSelectedOrder] = useState(null)
   const [updatingStatus, setUpdatingStatus] = useState(null)
   const [authChecking, setAuthChecking] = useState(false)
+  const [showExportPanel, setShowExportPanel] = useState(false)
+  const [segment, setSegment] = useState('all')
+  const [copySuccess, setCopySuccess] = useState(false)
 
   useEffect(() => {
     const savedSecret = sessionStorage.getItem('admin_secret')
@@ -220,6 +220,76 @@ const AdminDashboard = ({ onBack }) => {
     return matchesSearch && matchesStatus && matchesViewMode
   })
 
+  const getSegmentedData = () => {
+    // Group orders by email
+    const customerMap = {};
+    orders.forEach(order => {
+      const email = order.shipping?.email;
+      if (!email) return;
+      
+      if (!customerMap[email]) {
+        customerMap[email] = {
+          email: email,
+          fullName: order.shipping?.fullName || 'Customer',
+          totalSpent: 0,
+          orderCount: 0,
+          statuses: new Set(),
+        };
+      }
+      customerMap[email].totalSpent += parseFloat(order.total || 0);
+      customerMap[email].orderCount += 1;
+      customerMap[email].statuses.add(order.status || 'pending');
+    });
+
+    const customers = Object.values(customerMap);
+
+    // Apply segment filter
+    let filteredCustomers = [];
+    if (segment === 'all') {
+      filteredCustomers = customers;
+    } else if (segment === 'pending') {
+      filteredCustomers = customers.filter(c => c.statuses.has('pending') || c.statuses.has('printing'));
+    } else if (segment === 'shipped') {
+      filteredCustomers = customers.filter(c => c.statuses.has('shipped'));
+    } else if (segment === 'repeat') {
+      filteredCustomers = customers.filter(c => c.orderCount > 1);
+    } else if (segment === 'high_spenders') {
+      filteredCustomers = customers.filter(c => c.totalSpent >= 30.0);
+    }
+
+    return filteredCustomers;
+  };
+
+  const copyEmails = () => {
+    const data = getSegmentedData();
+    const emailList = data.map(c => c.email).join(', ');
+    navigator.clipboard.writeText(emailList);
+    setCopySuccess(true);
+    setTimeout(() => setCopySuccess(false), 2000);
+  };
+
+  const downloadCSV = () => {
+    const data = getSegmentedData();
+    const headers = ['Email', 'Full Name', 'Total Spent ($)', 'Order Count'];
+    const rows = data.map(c => [
+      c.email,
+      c.fullName,
+      c.totalSpent.toFixed(2),
+      c.orderCount
+    ]);
+
+    const csvContent = "data:text/csv;charset=utf-8," 
+      + [headers.join(','), ...rows.map(e => e.map(val => `"${String(val).replace(/"/g, '""')}"`).join(','))].join('\n');
+    
+    const encodedUri = encodeURI(csvContent);
+    const link = document.createElement("a");
+    link.setAttribute("href", encodedUri);
+    link.setAttribute("download", `pawpeel_emails_${segment}_${new Date().toISOString().split('T')[0]}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
   // Login view
   if (!isAuthorized) {
     return (
@@ -295,6 +365,16 @@ const AdminDashboard = ({ onBack }) => {
         </div>
         <div className="flex items-center gap-3">
           <button
+            onClick={() => setShowExportPanel(!showExportPanel)}
+            className={`btn-secondary flex items-center gap-2 h-12 transition-all ${
+              showExportPanel ? 'bg-secondary text-black shadow-none translate-y-[2px]' : ''
+            }`}
+            title="Export customer emails"
+          >
+            <Download className="w-5 h-5" />
+            Export Emails
+          </button>
+          <button
             onClick={() => fetchOrders()}
             disabled={loading}
             className="w-12 h-12 bg-white dark:bg-slate-700 border-4 border-black rounded-sticker flex items-center justify-center hover:bg-slate-100 dark:hover:bg-slate-600 transition-colors shadow-hard active:translate-y-[2px] active:shadow-none"
@@ -331,6 +411,98 @@ const AdminDashboard = ({ onBack }) => {
           <span className="text-2xl font-display font-black block">{metrics.shipped}</span>
         </div>
       </div>
+
+      {/* Email Export Tool (Collapsible) */}
+      {showExportPanel && (
+        <div className="bg-white dark:bg-slate-800 border-4 border-black rounded-sticker p-6 shadow-hard animate-slide-up mt-6">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b-4 border-black pb-4 mb-4">
+            <div>
+              <h3 className="font-display font-black text-2xl uppercase tracking-tight text-slate-900 dark:text-white">
+                Email Marketing Export
+              </h3>
+              <p className="text-slate-500 dark:text-slate-400 text-xs font-bold mt-1">
+                Segment your customer list and download CSV or copy emails directly
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button
+                onClick={copyEmails}
+                className="px-4 py-2 bg-secondary text-black border-2 border-black rounded-lg font-black text-xs uppercase hover:bg-yellow-300 transition-all shadow-sm active:translate-y-[1px]"
+              >
+                {copySuccess ? 'Copied! ✓' : 'Copy list'}
+              </button>
+              <button
+                onClick={downloadCSV}
+                className="px-4 py-2 bg-primary text-white border-2 border-black rounded-lg font-black text-xs uppercase hover:bg-blue-600 transition-all shadow-sm active:translate-y-[1px]"
+              >
+                Download CSV
+              </button>
+            </div>
+          </div>
+
+          <div className="grid md:grid-cols-4 gap-6">
+            {/* Segment Controls */}
+            <div className="md:col-span-1 space-y-2">
+              <span className="block font-black text-xs uppercase tracking-widest text-slate-400 mb-2">Segments</span>
+              {[
+                { id: 'all', label: 'All Customers' },
+                { id: 'pending', label: 'Active Orders' },
+                { id: 'shipped', label: 'Completed Orders' },
+                { id: 'repeat', label: 'Repeat Buyers' },
+                { id: 'high_spenders', label: 'High Spenders (>$30)' }
+              ].map(opt => (
+                <button
+                  key={opt.id}
+                  onClick={() => setSegment(opt.id)}
+                  className={`w-full text-left px-3 py-2 rounded-lg border-2 font-bold text-sm uppercase transition-colors ${
+                    segment === opt.id
+                      ? 'border-black bg-slate-100 dark:bg-slate-700 text-black dark:text-white font-black'
+                      : 'border-transparent text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-700/50'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+
+            {/* Preview List */}
+            <div className="md:col-span-3">
+              <span className="block font-black text-xs uppercase tracking-widest text-slate-400 mb-2">
+                Preview ({getSegmentedData().length} contacts)
+              </span>
+              <div className="border-4 border-black rounded-xl overflow-hidden max-h-48 overflow-y-auto bg-slate-50 dark:bg-slate-900 custom-scrollbar">
+                <table className="w-full text-left text-xs border-collapse">
+                  <thead>
+                    <tr className="bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-black border-b-2 border-black uppercase">
+                      <th className="p-2">Name</th>
+                      <th className="p-2">Email</th>
+                      <th className="p-2 text-right">Total Spent</th>
+                      <th className="p-2 text-right">Orders</th>
+                    </tr>
+                  </thead>
+                  <tbody className="font-bold">
+                    {getSegmentedData().map((cust, i) => (
+                      <tr key={i} className="border-b border-slate-200 dark:bg-slate-800 text-slate-800 dark:text-slate-200">
+                        <td className="p-2">{cust.fullName}</td>
+                        <td className="p-2 font-mono">{cust.email}</td>
+                        <td className="p-2 text-right text-emerald-600 dark:text-emerald-400">${cust.totalSpent.toFixed(2)}</td>
+                        <td className="p-2 text-right">{cust.orderCount}</td>
+                      </tr>
+                    ))}
+                    {getSegmentedData().length === 0 && (
+                      <tr>
+                        <td colSpan="4" className="p-4 text-center text-slate-400 font-bold uppercase">
+                          No customers in this segment
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Filter / Search Bar */}
       <div className="flex flex-col lg:flex-row gap-4 items-center justify-between bg-slate-50 dark:bg-slate-900 p-4 border-4 border-black rounded-sticker">
