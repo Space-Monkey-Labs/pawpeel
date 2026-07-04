@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useMemo } from 'react'
 import { ArrowLeft, CreditCard, Truck, Shield, Plus, Minus, Loader2, PartyPopper } from 'lucide-react'
 import { processOrder } from '../services/mockApi'
 import Confetti from 'react-confetti'
@@ -6,7 +6,8 @@ import { Elements, PaymentElement, useStripe, useElements } from '@stripe/react-
 import { loadStripe } from '@stripe/stripe-js';
 import { getApiUrl } from '../services/apiConfig';
 
-const stripePromise = loadStripe(import.meta.env.VITE_STRIPE_PUBLIC_KEY || 'pk_test_dummy');
+let cachedStripePromise = null;
+
 
 const CheckoutFlowInner = ({
   onBack,
@@ -497,6 +498,42 @@ const CheckoutFlowInner = ({
 const CheckoutFlow = (props) => {
   const [quantity, setQuantity] = useState(1)
   const [shipping, setShipping] = useState('standard')
+  const [stripePromise, setStripePromise] = useState(() => cachedStripePromise)
+  const [keyError, setKeyError] = useState(null)
+
+  useEffect(() => {
+    if (stripePromise) return;
+
+    // 1. Try to read from build-time VITE_STRIPE_PUBLIC_KEY
+    const envKey = import.meta.env.VITE_STRIPE_PUBLIC_KEY;
+    if (envKey && envKey !== 'pk_test_dummy') {
+      const promise = loadStripe(envKey);
+      cachedStripePromise = promise;
+      setStripePromise(promise);
+      return;
+    }
+
+    // 2. Fetch dynamically from backend config
+    const apiUrl = getApiUrl('/stripe-key');
+    fetch(apiUrl)
+      .then((res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.json();
+      })
+      .then((data) => {
+        if (data.publishableKey && data.publishableKey !== 'pk_test_dummy') {
+          const promise = loadStripe(data.publishableKey);
+          cachedStripePromise = promise;
+          setStripePromise(promise);
+        } else {
+          throw new Error('Stripe publishable key is not configured in the environment.');
+        }
+      })
+      .catch((err) => {
+        console.error("Failed to load Stripe configuration:", err);
+        setKeyError(err.message || 'Configuration error');
+      });
+  }, [stripePromise]);
 
   const sizes = [
     { id: 'small', name: 'Small', size: '3" × 3"', price: 7.99 },
@@ -526,11 +563,30 @@ const CheckoutFlow = (props) => {
   const subtotal = subtotalBeforeDiscount - discountAmount
   const total = subtotal + shippingPrice
 
-  const options = {
+  const options = useMemo(() => ({
     mode: 'payment',
     amount: Math.round(total * 100),
     currency: 'usd',
     appearance: { theme: 'stripe' }
+  }), [total])
+
+  if (keyError) {
+    return (
+      <div className="flex flex-col flex-1 items-center justify-center py-20 text-center animate-slide-up">
+        <h2 className="text-2xl font-display font-black text-red-500 uppercase mb-4">Checkout Config Error</h2>
+        <p className="text-slate-600 dark:text-slate-300 font-bold mb-6 max-w-md">{keyError}</p>
+        <p className="text-slate-500 text-sm">Please configure STRIPE_PUBLISHABLE_KEY on the backend, or VITE_STRIPE_PUBLIC_KEY in your build environment.</p>
+      </div>
+    )
+  }
+
+  if (!stripePromise) {
+    return (
+      <div className="flex flex-col flex-1 items-center justify-center py-20 animate-pulse">
+        <Loader2 className="w-12 h-12 text-primary animate-spin mb-4" />
+        <h2 className="text-2xl font-display font-black text-slate-900 dark:text-white uppercase">Setting up secure checkout...</h2>
+      </div>
+    )
   }
 
   return (
