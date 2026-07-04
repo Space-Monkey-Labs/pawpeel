@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react'
-import { ArrowLeft, RefreshCw, LogOut, Shield, ShieldCheck, Download, Search, CheckCircle, Clock, Truck, ChevronRight, X, Loader2 } from 'lucide-react'
+import { ArrowLeft, RefreshCw, LogOut, Shield, ShieldCheck, Download, Search, CheckCircle, Clock, Truck, ChevronRight, X, Loader2, Archive, Trash2 } from 'lucide-react'
 
 const API_BASE_URL = import.meta.env.DEV 
   ? 'http://localhost:8000' 
@@ -14,6 +14,7 @@ const AdminDashboard = ({ onBack }) => {
   const [error, setError] = useState('')
   const [searchQuery, setSearchQuery] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
+  const [viewMode, setViewMode] = useState('active') // 'active' | 'archived'
   const [selectedOrder, setSelectedOrder] = useState(null)
   const [updatingStatus, setUpdatingStatus] = useState(null)
   const [authChecking, setAuthChecking] = useState(false)
@@ -117,6 +118,70 @@ const AdminDashboard = ({ onBack }) => {
     }
   }
 
+  const handleToggleArchive = async (orderId, currentArchiveState) => {
+    const activeSecret = sessionStorage.getItem('admin_secret')
+    if (!activeSecret) return
+
+    setUpdatingStatus(orderId)
+    try {
+      const response = await fetch(`${API_BASE_URL}/admin/orders/${orderId}/archive`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Admin-Secret': activeSecret
+        },
+        body: JSON.stringify({ archived: !currentArchiveState })
+      })
+
+      if (response.ok) {
+        if (selectedOrder && selectedOrder.orderId === orderId) {
+          setSelectedOrder(prev => ({ ...prev, archived: !currentArchiveState }))
+        }
+        await fetchOrders(activeSecret)
+      } else {
+        const errText = await response.text()
+        alert(`Failed to update archive status: ${errText}`)
+      }
+    } catch (err) {
+      console.error(err)
+      alert('Error updating archive status.')
+    } finally {
+      setUpdatingStatus(null)
+    }
+  }
+
+  const handleDeleteOrder = async (orderId) => {
+    const activeSecret = sessionStorage.getItem('admin_secret')
+    if (!activeSecret) return
+
+    if (!window.confirm(`Are you sure you want to PERMANENTLY delete order ${orderId}? This cannot be undone.`)) {
+      return
+    }
+
+    setUpdatingStatus(orderId)
+    try {
+      const response = await fetch(`${API_BASE_URL}/admin/orders/${orderId}`, {
+        method: 'DELETE',
+        headers: {
+          'X-Admin-Secret': activeSecret
+        }
+      })
+
+      if (response.ok) {
+        setSelectedOrder(null)
+        await fetchOrders(activeSecret)
+      } else {
+        const errText = await response.text()
+        alert(`Failed to delete order: ${errText}`)
+      }
+    } catch (err) {
+      console.error(err)
+      alert('Error deleting order.')
+    } finally {
+      setUpdatingStatus(null)
+    }
+  }
+
   const handleLogout = () => {
     sessionStorage.removeItem('admin_secret')
     setIsAuthorized(false)
@@ -148,7 +213,11 @@ const AdminDashboard = ({ onBack }) => {
 
     const matchesStatus = statusFilter === 'all' || order.status === statusFilter
 
-    return matchesSearch && matchesStatus
+    // Filter by active vs archived
+    const isOrderArchived = order.archived === true
+    const matchesViewMode = viewMode === 'archived' ? isOrderArchived : !isOrderArchived
+
+    return matchesSearch && matchesStatus && matchesViewMode
   })
 
   // Login view
@@ -264,19 +333,48 @@ const AdminDashboard = ({ onBack }) => {
       </div>
 
       {/* Filter / Search Bar */}
-      <div className="flex flex-col md:flex-row gap-4 items-center justify-between bg-slate-50 dark:bg-slate-900 p-4 border-4 border-black rounded-sticker">
-        <div className="relative w-full md:w-80">
-          <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" />
-          <input
-            type="text"
-            placeholder="Search by ID, name, email..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-11 pr-4 py-2.5 border-4 border-black rounded-sticker font-bold text-sm focus:outline-none dark:bg-slate-800 dark:text-white"
-          />
+      <div className="flex flex-col lg:flex-row gap-4 items-center justify-between bg-slate-50 dark:bg-slate-900 p-4 border-4 border-black rounded-sticker">
+        <div className="flex flex-col sm:flex-row gap-3 w-full lg:w-auto items-center">
+          {/* Active vs Archived View Modes */}
+          <div className="flex border-4 border-black rounded-sticker overflow-hidden shrink-0 w-full sm:w-auto">
+            <button
+              type="button"
+              onClick={() => setViewMode('active')}
+              className={`flex-grow sm:flex-grow-0 px-4 py-2.5 font-black text-xs uppercase transition-colors ${
+                viewMode === 'active' 
+                  ? 'bg-primary text-white' 
+                  : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+              }`}
+            >
+              Active
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('archived')}
+              className={`flex-grow sm:flex-grow-0 px-4 py-2.5 font-black text-xs uppercase border-l-4 border-black transition-colors ${
+                viewMode === 'archived' 
+                  ? 'bg-primary text-white' 
+                  : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+              }`}
+            >
+              Archived
+            </button>
+          </div>
+
+          {/* Search Input */}
+          <div className="relative w-full sm:w-72">
+            <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" />
+            <input
+              type="text"
+              placeholder="Search orders..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full pl-11 pr-4 py-2.5 border-4 border-black rounded-sticker font-bold text-sm focus:outline-none dark:bg-slate-800 dark:text-white"
+            />
+          </div>
         </div>
 
-        <div className="flex flex-wrap gap-2 w-full md:w-auto">
+        <div className="flex flex-wrap gap-2 w-full lg:w-auto justify-end">
           {['all', 'pending', 'printing', 'shipped'].map((status) => (
             <button
               key={status}
@@ -354,13 +452,23 @@ const AdminDashboard = ({ onBack }) => {
                       </span>
                     </td>
                     <td className="p-4 text-center">
-                      <button
-                        onClick={() => setSelectedOrder(order)}
-                        className="bg-white hover:bg-slate-100 dark:bg-slate-700 dark:hover:bg-slate-600 border-2 border-black rounded-md px-3 py-1.5 font-bold text-xs shadow-[2px_2px_0_0_#000] hover:translate-y-[1px] hover:shadow-none transition-all flex items-center gap-1 mx-auto"
-                      >
-                        Details
-                        <ChevronRight className="w-3.5 h-3.5" />
-                      </button>
+                      <div className="flex items-center justify-center gap-2">
+                        <button
+                          onClick={() => setSelectedOrder(order)}
+                          className="bg-white hover:bg-slate-100 dark:bg-slate-700 dark:hover:bg-slate-600 border-2 border-black rounded-md px-3 py-1.5 font-bold text-xs shadow-[2px_2px_0_0_#000] hover:translate-y-[1px] hover:shadow-none transition-all flex items-center gap-1 shrink-0"
+                        >
+                          Details
+                          <ChevronRight className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          onClick={() => handleToggleArchive(order.orderId, order.archived)}
+                          disabled={updatingStatus === order.orderId}
+                          className="bg-amber-100 hover:bg-amber-200 border-2 border-black rounded-md p-1.5 text-black shadow-[2px_2px_0_0_#000] hover:translate-y-[1px] hover:shadow-none transition-all shrink-0"
+                          title={order.archived ? "Restore to Active" : "Archive Order"}
+                        >
+                          <Archive className="w-4 h-4" />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -458,6 +566,28 @@ const AdminDashboard = ({ onBack }) => {
                       💡 Marking as "shipped" automatically emails the customer confirmation.
                     </p>
                   )}
+                </div>
+
+                <div className="pt-4 border-t-2 border-dashed border-slate-200 dark:border-slate-700">
+                  <h4 className="text-xs font-black uppercase text-slate-400 mb-3">Order Maintenance</h4>
+                  <div className="flex gap-2">
+                    <button
+                      onClick={() => handleToggleArchive(selectedOrder.orderId, selectedOrder.archived)}
+                      disabled={updatingStatus === selectedOrder.orderId}
+                      className="flex-grow px-4 py-2.5 bg-amber-100 hover:bg-amber-200 text-black border-2 border-black rounded-lg font-black text-xs uppercase transition-all flex items-center justify-center gap-1.5 shadow-[2px_2px_0_0_#000] hover:translate-y-[1px] hover:shadow-none"
+                    >
+                      <Archive className="w-4 h-4" />
+                      {selectedOrder.archived ? "Unarchive" : "Archive"}
+                    </button>
+                    <button
+                      onClick={() => handleDeleteOrder(selectedOrder.orderId)}
+                      disabled={updatingStatus === selectedOrder.orderId}
+                      className="flex-grow px-4 py-2.5 bg-red-100 hover:bg-red-200 text-red-700 border-2 border-black rounded-lg font-black text-xs uppercase transition-all flex items-center justify-center gap-1.5 shadow-[2px_2px_0_0_#000] hover:translate-y-[1px] hover:shadow-none"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                      Delete
+                    </button>
+                  </div>
                 </div>
               </div>
 

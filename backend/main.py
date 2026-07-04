@@ -615,6 +615,54 @@ async def gcp_budget_webhook(payload: PubSubMessage):
         print(f"Failed to process billing alert: {e}")
         return {"ok": False, "error": str(e)}
 
+# --- Archive and Delete Endpoints ---
+
+class ArchivePayload(BaseModel):
+    archived: bool
+
+@app.post("/admin/orders/{order_id}/archive")
+async def archive_order(
+    order_id: str,
+    payload: ArchivePayload,
+    x_admin_secret: str | None = Header(None)
+):
+    if x_admin_secret != ADMIN_SECRET:
+        raise HTTPException(401, "Unauthorized")
+    if not db:
+        raise HTTPException(500, "Firestore database not initialized")
+        
+    try:
+        doc_ref = db.collection("orders").document(order_id)
+        if not doc_ref.get().exists:
+            raise HTTPException(404, f"Order {order_id} not found")
+        doc_ref.update({"archived": payload.archived})
+        print(f"Order {order_id} archived status set to: {payload.archived}")
+        return {"success": True, "message": f"Order {order_id} archive state set to {payload.archived}"}
+    except Exception as e:
+        print(f"Error archiving order: {e}")
+        raise HTTPException(500, f"Error archiving order: {str(e)}")
+
+@app.delete("/admin/orders/{order_id}")
+async def delete_order(
+    order_id: str,
+    x_admin_secret: str | None = Header(None)
+):
+    if x_admin_secret != ADMIN_SECRET:
+        raise HTTPException(401, "Unauthorized")
+    if not db:
+        raise HTTPException(500, "Firestore database not initialized")
+        
+    try:
+        doc_ref = db.collection("orders").document(order_id)
+        if not doc_ref.get().exists:
+            raise HTTPException(404, f"Order {order_id} not found")
+        doc_ref.delete()
+        print(f"Order {order_id} deleted successfully from Firestore")
+        return {"success": True, "message": f"Order {order_id} deleted successfully"}
+    except Exception as e:
+        print(f"Error deleting order: {e}")
+        raise HTTPException(500, f"Error deleting order: {str(e)}")
+
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 8000))
     uvicorn.run(app, host="0.0.0.0", port=port)
