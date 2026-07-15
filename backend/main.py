@@ -342,7 +342,7 @@ async def fulfill_order(order_id: str, data: dict, total_amount: float):
         
         try:
             resend.Emails.send({
-                "from": "PawPeel <official@pawpeel.com>",
+                "from": "PawPeel <official@updates.pawpeel.com>",
                 "to": shipping_email,
                 "subject": f"Your PawPeel Order Confirmed! ({order_id})",
                 "html": html_content
@@ -776,7 +776,7 @@ async def update_order_status(
                 """
                 try:
                     resend.Emails.send({
-                        "from": "PawPeel <official@pawpeel.com>",
+                        "from": "PawPeel <official@updates.pawpeel.com>",
                         "to": customer_email,
                         "subject": f"Your PawPeel Order Has Shipped! 🚀 ({order_id})",
                         "html": html_content
