@@ -1,12 +1,19 @@
-import React, { useState } from 'react'
+import React, { useState, useEffect, useRef } from 'react'
 import { ArrowLeft, ArrowRight, Sparkles, Smile, Minus, PenTool, Loader2, Shield, Flame, Crown, Rocket, Compass } from 'lucide-react'
 import { processImageWithProgress, dataURItoBlob } from '../services/api'
 
 const StyleSelector = ({ onNext, onBack, uploadedImage, setUploadedImage, firebaseUrl, setFirebaseUrl, selectedStyle, setSelectedStyle, petInfo }) => {
   const [isProcessing, setIsProcessing] = useState(false)
   const [progressInfo, setProgressInfo] = useState({ message: '', progress: 0 })
-
   const [expandedStyle, setExpandedStyle] = useState(null)
+
+  const loadingCardRef = useRef(null)
+
+  useEffect(() => {
+    if (isProcessing && loadingCardRef.current) {
+      loadingCardRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    }
+  }, [isProcessing])
 
   const styles = [
     {
@@ -140,7 +147,10 @@ const StyleSelector = ({ onNext, onBack, uploadedImage, setUploadedImage, fireba
         <div className="absolute inset-0 z-50 flex items-center justify-center rounded-sticker"
           style={{ backdropFilter: 'blur(8px)', WebkitBackdropFilter: 'blur(8px)' }}
         >
-          <div className="bg-white/90 dark:bg-slate-800/90 border-4 border-black rounded-sticker shadow-hard p-8 flex flex-col items-center gap-5 w-72 -rotate-1">
+          <div 
+            ref={loadingCardRef}
+            className="bg-white/90 dark:bg-slate-800/90 border-4 border-black rounded-sticker shadow-hard p-8 flex flex-col items-center gap-5 w-72 -rotate-1"
+          >
             {/* Bouncing sticker icon */}
             <div className="w-16 h-16 bg-primary rounded-full border-4 border-black flex items-center justify-center animate-bounce shadow-md">
               <Sparkles className="w-8 h-8 text-white" />

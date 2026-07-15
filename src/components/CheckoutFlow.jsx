@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react'
+import { createPortal } from 'react-dom'
 import { ArrowLeft, CreditCard, Truck, Shield, Plus, Minus, Loader2, PartyPopper } from 'lucide-react'
 import { processOrder } from '../services/mockApi'
 import Confetti from 'react-confetti'
@@ -7,6 +8,32 @@ import { loadStripe } from '@stripe/stripe-js';
 import { getApiUrl } from '../services/apiConfig';
 
 let cachedStripePromise = null;
+
+// Custom hook to track window size for full-screen confetti
+function useWindowSize() {
+  const [windowSize, setWindowSize] = useState({
+    width: typeof window !== 'undefined' ? window.innerWidth : 1200,
+    height: typeof window !== 'undefined' ? window.innerHeight : 800
+  });
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    
+    const handleResize = () => {
+      setWindowSize({
+        width: window.innerWidth,
+        height: window.innerHeight
+      });
+    };
+
+    window.addEventListener('resize', handleResize);
+    handleResize(); // Call initially
+
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
+
+  return windowSize;
+}
 
 
 const CheckoutFlowInner = ({
@@ -37,6 +64,7 @@ const CheckoutFlowInner = ({
 }) => {
   const [isProcessing, setIsProcessing] = useState(false)
   const [orderComplete, setOrderComplete] = useState(null)
+  const { width, height } = useWindowSize()
   const [shippingDetails, setShippingDetails] = useState({
     fullName: '',
     address: '',
@@ -156,11 +184,25 @@ const CheckoutFlowInner = ({
   if (orderComplete) {
     return (
       <div className="text-center py-12 space-y-6 animate-slide-up">
-        <Confetti
-          recycle={false}
-          numberOfPieces={500}
-          gravity={0.15}
-        />
+        {createPortal(
+          <Confetti
+            width={width}
+            height={height}
+            recycle={false}
+            numberOfPieces={500}
+            gravity={0.15}
+            style={{
+              position: 'fixed',
+              top: 0,
+              left: 0,
+              width: '100vw',
+              height: '100vh',
+              zIndex: 9999,
+              pointerEvents: 'none'
+            }}
+          />,
+          document.body
+        )}
         <div className="w-24 h-24 bg-green-100 dark:bg-green-900/30 rounded-full flex items-center justify-center mx-auto mb-6">
           <PartyPopper className="w-12 h-12 text-green-600 dark:text-green-400" />
         </div>
