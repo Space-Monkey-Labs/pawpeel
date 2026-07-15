@@ -57,10 +57,9 @@ STYLE_PROMPTS = {
     "camper": (
         "In the style of camp_style, a {pet_type} sticker, wearing a cozy knit "
         "sweater, miniature hiking backpack, colorful bandana around the neck, "
-        "holding a small wooden walking stick, thick white die cut sticker border, "
-        "bold black outlines, detailed charming cartoon illustration, solid chroma "
-        "green background, NO SHADOWS, floating without cast shadows, KEEP pet LIKENESS "
-        "and fur patterns, 1024x1024, 1:1 ratio"
+        "thick white die cut sticker border, bold black outlines, detailed charming "
+        "cartoon illustration, solid chroma green background, NO SHADOWS, floating "
+        "without cast shadows, KEEP pet LIKENESS and fur patterns, 1024x1024, 1:1 ratio"
     ),
 }
 
