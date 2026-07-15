@@ -674,7 +674,8 @@ const AdminDashboard = ({ onBack }) => {
                     <p className="text-lg font-black">{selectedOrder.shipping.fullName}</p>
                     <p className="text-slate-500 mb-2">{selectedOrder.shipping.email}</p>
                     <p>{selectedOrder.shipping.address}</p>
-                    <p>{selectedOrder.shipping.city}, {selectedOrder.shipping.zip}</p>
+                    {selectedOrder.shipping.address2 && <p>{selectedOrder.shipping.address2}</p>}
+                    <p>{selectedOrder.shipping.city}, {selectedOrder.shipping.state} {selectedOrder.shipping.zip}</p>
                   </div>
                 </div>
 
@@ -781,7 +782,7 @@ const AdminDashboard = ({ onBack }) => {
                       />
                     </div>
                     <a
-                      href={selectedOrder.imageUrl}
+                      href={`${API_BASE_URL}/admin/download-image?url=${encodeURIComponent(selectedOrder.imageUrl)}&orderId=${selectedOrder.orderId}&secret=${encodeURIComponent(sessionStorage.getItem('admin_secret') || '')}`}
                       download={`order-${selectedOrder.orderId}-sticker.png`}
                       target="_blank"
                       rel="noopener noreferrer"

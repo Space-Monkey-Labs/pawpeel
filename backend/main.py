@@ -310,33 +310,46 @@ async def fulfill_order(order_id: str, data: dict, total_amount: float):
         shipping_addr_html = "<br>".join([p for p in addr_parts if p])
 
         html_content = f"""
-        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; color: #333;">
-            <div style="background-color: #000; padding: 20px; text-align: center; border-radius: 8px 8px 0 0;">
-                <h1 style="color: white; margin: 0; text-transform: uppercase;">PawPeel</h1>
+        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; background-color: #FFFBE6; color: #121212;">
+            <div style="background-color: #FF5722; padding: 24px; text-align: center; border: 4px solid #000; border-radius: 20px 20px 0 0; box-shadow: 4px 4px 0px 0px #000;">
+                <h1 style="color: #ffffff; margin: 0; font-size: 32px; font-weight: 900; text-transform: uppercase; letter-spacing: 1px; text-shadow: 2px 2px 0px #000;">PawPeel 🐾</h1>
             </div>
-            <div style="padding: 20px; border: 4px solid #000; border-top: none; border-radius: 0 0 8px 8px; background-color: #fff;">
-                <h2 style="text-transform: uppercase;">Order Confirmed! 🎉</h2>
-                <p>Hi <b>{shipping_name.split(' ')[0] if shipping_name else 'there'}</b>,</p>
-                <p>We're getting your custom stickers ready! Here are your order details:</p>
+            <div style="padding: 30px; border: 4px solid #000; border-top: none; border-radius: 0 0 20px 20px; background-color: #ffffff; box-shadow: 4px 4px 0px 0px #000;">
+                <h2 style="text-transform: uppercase; font-size: 24px; font-weight: 900; margin-top: 0; color: #121212; border-bottom: 4px solid #000; padding-bottom: 10px;">Order Confirmed! 🎉</h2>
+                <p style="font-size: 16px; line-height: 1.5; font-weight: bold; margin-top: 20px;">Hi {shipping_name.split(' ')[0] if shipping_name else 'there'},</p>
+                <p style="font-size: 15px; line-height: 1.5; color: #4b5563;">We've received your order and our printing team is already getting your custom pet stickers ready! Here are your order details:</p>
                 
-                <div style="background-color: #f8fafc; padding: 15px; border-radius: 8px; border: 2px solid #e2e8f0; margin: 20px 0;">
-                    <p style="margin-top: 0; font-weight: bold; font-size: 16px; text-transform: uppercase;">Order {order_id}</p>
-                    <ul style="margin-bottom: 0;">
+                <div style="background-color: #FFFBE6; padding: 20px; border: 3px solid #000; border-radius: 12px; margin: 24px 0;">
+                    <p style="margin-top: 0; font-weight: 900; font-size: 16px; text-transform: uppercase; color: #FF5722; border-bottom: 2px dashed #000; padding-bottom: 8px;">Order {order_id}</p>
+                    <ul style="margin-bottom: 0; padding-left: 20px; font-weight: bold; line-height: 1.6; color: #121212;">
                         {items_html}
                     </ul>
                 </div>
                 
-                <p><strong>Total Paid:</strong> ${total_amount:.2f}</p>
+                <table style="width: 100%; border-collapse: collapse; margin: 20px 0; border-top: 3px solid #000; border-bottom: 3px solid #000;">
+                    <tr>
+                        <td style="padding: 10px 0; font-weight: 900; font-size: 18px; text-transform: uppercase;">Total Paid:</td>
+                        <td style="padding: 10px 0; text-align: right; font-weight: 900; font-size: 20px; color: #FF5722;">${total_amount:.2f}</td>
+                    </tr>
+                </table>
                 
-                <hr style="border: none; border-top: 2px dashed #cbd5e1; margin: 20px 0;" />
-                
-                <h3 style="text-transform: uppercase;">Shipping to:</h3>
-                <p style="margin-bottom: 0;">
+                <h3 style="text-transform: uppercase; font-size: 16px; font-weight: 900; margin-top: 24px; color: #121212;">Shipping Address:</h3>
+                <div style="background-color: #f8fafc; padding: 15px; border: 2px solid #cbd5e1; border-radius: 8px; font-family: monospace; font-size: 14px; line-height: 1.5; color: #334155; font-weight: bold;">
                     {shipping_addr_html}
+                </div>
+
+                <div style="text-align: center; margin-top: 32px;">
+                    <a href="https://pawpeel.com" target="_blank" style="display: inline-block; background-color: #FFC107; color: #000000; text-decoration: none; padding: 14px 28px; font-size: 16px; font-weight: 900; text-transform: uppercase; border: 3px solid #000; border-radius: 12px; box-shadow: 3px 3px 0px 0px #000;">
+                        Visit Our Site 🐾
+                    </a>
+                </div>
+                
+                <p style="margin-top: 30px; font-size: 13px; line-height: 1.5; color: #64748b; font-weight: bold; text-align: center;">
+                    Have questions about your design or shipping? Reply directly to this email or contact us at <a href="mailto:official@pawpeel.com" style="color: #FF5722; text-decoration: underline;">official@pawpeel.com</a>.
                 </p>
             </div>
-            <div style="text-align: center; margin-top: 20px; color: #64748b; font-size: 12px; font-weight: bold;">
-                <p>© 2026 PawPeel. All rights reserved.</p>
+            <div style="text-align: center; margin-top: 20px; color: #94a3b8; font-size: 12px; font-weight: bold;">
+                <p>© 2026 PawPeel. All rights reserved. Keep Pawsing!</p>
             </div>
         </div>
         """
@@ -709,6 +722,33 @@ async def get_admin_orders(x_admin_secret: str | None = Header(None)):
         print(f"Error fetching admin orders: {e}")
         raise HTTPException(500, f"Error fetching orders: {str(e)}")
 
+@app.get("/admin/download-image")
+def download_image(url: str, orderId: str, secret: str):
+    if secret != ADMIN_SECRET:
+        raise HTTPException(401, "Unauthorized")
+    
+    try:
+        response = requests.get(url, stream=True)
+        if response.status_code != 200:
+            raise HTTPException(status_code=response.status_code, detail="Failed to fetch image from source")
+        
+        content_type = response.headers.get("content-type", "image/png")
+        
+        def iter_content():
+            for chunk in response.iter_content(chunk_size=8192):
+                yield chunk
+                
+        return StreamingResponse(
+            iter_content(),
+            media_type=content_type,
+            headers={
+                "Content-Disposition": f"attachment; filename=order-{orderId}-sticker.png"
+            }
+        )
+    except Exception as e:
+        print(f"Error proxying download: {e}")
+        raise HTTPException(500, f"Error proxying download: {str(e)}")
+
 @app.post("/admin/orders/{order_id}/status")
 async def update_order_status(
     order_id: str,
@@ -739,7 +779,9 @@ async def update_order_status(
             customer_email = order_data.get("shipping", {}).get("email")
             customer_name = order_data.get("shipping", {}).get("fullName", "Customer")
             shipping_address = order_data.get("shipping", {}).get("address", "")
+            shipping_address2 = order_data.get("shipping", {}).get("address2", "")
             shipping_city = order_data.get("shipping", {}).get("city", "")
+            shipping_state = order_data.get("shipping", {}).get("state", "")
             shipping_zip = order_data.get("shipping", {}).get("zip", "")
             items = order_data.get("items", [])
             
@@ -749,38 +791,50 @@ async def update_order_status(
                     for item in items
                 ])
                 
+                addr_parts = [customer_name, shipping_address]
+                if shipping_address2:
+                    addr_parts.append(shipping_address2)
+                addr_parts.append(f"{shipping_city}, {shipping_state} {shipping_zip}")
+                shipping_addr_html = "<br>".join([p for p in addr_parts if p])
+                
                 html_content = f"""
-                <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; color: #333;">
-                    <div style="background-color: #000; padding: 20px; text-align: center; border-radius: 8px 8px 0 0;">
-                        <h1 style="color: white; margin: 0; text-transform: uppercase;">PawPeel</h1>
+                <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; background-color: #FFFBE6; color: #121212;">
+                    <div style="background-color: #2196F3; padding: 24px; text-align: center; border: 4px solid #000; border-radius: 20px 20px 0 0; box-shadow: 4px 4px 0px 0px #000;">
+                        <h1 style="color: #ffffff; margin: 0; font-size: 32px; font-weight: 900; text-transform: uppercase; letter-spacing: 1px; text-shadow: 2px 2px 0px #000;">PawPeel 🐾</h1>
                     </div>
-                    <div style="padding: 20px; border: 4px solid #000; border-top: none; border-radius: 0 0 8px 8px; background-color: #fff;">
-                        <h2 style="text-transform: uppercase; color: #3b82f6; margin-top: 0;">Your Order is on the Way! 🚀</h2>
-                        <p>Hi <b>{customer_name.split(' ')[0]}</b>,</p>
-                        <p>Great news! Your custom pet stickers have been printed, cut, and shipped. They are officially on their way to you!</p>
+                    <div style="padding: 30px; border: 4px solid #000; border-top: none; border-radius: 0 0 20px 20px; background-color: #ffffff; box-shadow: 4px 4px 0px 0px #000;">
+                        <h2 style="text-transform: uppercase; font-size: 24px; font-weight: 900; margin-top: 0; color: #2196F3; border-bottom: 4px solid #000; padding-bottom: 10px;">Stickers Shipped! 🚀</h2>
+                        <p style="font-size: 16px; line-height: 1.5; font-weight: bold; margin-top: 20px;">Hi {customer_name.split(' ')[0]},</p>
+                        <p style="font-size: 15px; line-height: 1.5; color: #4b5563;">Great news! Your custom pet stickers have been printed, precision cut, packed up, and shipped. They are officially on their way to you!</p>
                         
-                        <div style="background-color: #f8fafc; padding: 15px; border-radius: 8px; border: 2px solid #e2e8f0; margin: 20px 0;">
-                            <p style="margin-top: 0; font-weight: bold; font-size: 16px; text-transform: uppercase;">Order {order_id}</p>
-                            <ul style="margin-bottom: 0;">
+                        <div style="background-color: #FFFBE6; padding: 20px; border: 3px solid #000; border-radius: 12px; margin: 24px 0;">
+                            <p style="margin-top: 0; font-weight: 900; font-size: 16px; text-transform: uppercase; color: #2196F3; border-bottom: 2px dashed #000; padding-bottom: 8px;">Order {order_id}</p>
+                            <ul style="margin-bottom: 0; padding-left: 20px; font-weight: bold; line-height: 1.6; color: #121212;">
                                 {items_html}
                             </ul>
                         </div>
                         
-                        <hr style="border: none; border-top: 2px dashed #cbd5e1; margin: 20px 0;" />
-                        
-                        <h3 style="text-transform: uppercase; margin-top: 0;">Shipping details:</h3>
-                        <p style="margin-bottom: 0;">
-                            {customer_name}<br>
-                            {shipping_address}<br>
-                            {shipping_city}, {shipping_zip}
+                        <h3 style="text-transform: uppercase; font-size: 16px; font-weight: 900; margin-top: 24px; color: #121212;">Shipping Details:</h3>
+                        <div style="background-color: #f8fafc; padding: 15px; border: 2px solid #cbd5e1; border-radius: 8px; font-family: monospace; font-size: 14px; line-height: 1.5; color: #334155; font-weight: bold;">
+                            {shipping_addr_html}
+                        </div>
+
+                        <p style="margin-top: 20px; font-size: 13px; color: #64748b; font-weight: bold;">
+                            💡 Note: Shipping times vary by location, but most orders arrive within 3-7 business days.
                         </p>
+
+                        <div style="text-align: center; margin-top: 32px;">
+                            <a href="https://pawpeel.com" target="_blank" style="display: inline-block; background-color: #FFC107; color: #000000; text-decoration: none; padding: 14px 28px; font-size: 16px; font-weight: 900; text-transform: uppercase; border: 3px solid #000; border-radius: 12px; box-shadow: 3px 3px 0px 0px #000;">
+                                Visit Our Site 🐾
+                            </a>
+                        </div>
                         
-                        <p style="margin-top: 25px; font-size: 14px; color: #64748b;">
-                            Note: Shipping times vary by location, but most orders arrive within 3-7 business days.
+                        <p style="margin-top: 30px; font-size: 13px; line-height: 1.5; color: #64748b; font-weight: bold; text-align: center;">
+                            Have questions about your tracking or delivery? Reply directly to this email or contact us at <a href="mailto:official@pawpeel.com" style="color: #2196F3; text-decoration: underline;">official@pawpeel.com</a>.
                         </p>
                     </div>
-                    <div style="text-align: center; margin-top: 20px; color: #64748b; font-size: 12px; font-weight: bold;">
-                        <p>© 2026 PawPeel. All rights reserved.</p>
+                    <div style="text-align: center; margin-top: 20px; color: #94a3b8; font-size: 12px; font-weight: bold;">
+                        <p>© 2026 PawPeel. All rights reserved. Keep Pawsing!</p>
                     </div>
                 </div>
                 """

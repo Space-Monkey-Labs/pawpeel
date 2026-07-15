@@ -42,15 +42,16 @@ const CheckoutFlowInner = ({
   selectedStyle,
   customization,
   firebaseUrl,
-  quantity,
-  setQuantity,
+  quantities,
+  setQuantities,
+  totalQuantity,
+  subtotalBeforeDiscount,
   shipping,
   setShipping,
   total,
   subtotal,
   discountAmount,
   discountPercent,
-  basePrice,
   shippingPrice,
   sizes,
   shippingOptions,
@@ -94,9 +95,23 @@ const CheckoutFlowInner = ({
     shippingDetails.state.trim() !== '' &&
     shippingDetails.zip.trim() !== ''
 
-  const handleQuantityChange = (change) => {
-    const newQuantity = Math.max(1, quantity + change)
-    setQuantity(newQuantity)
+  const handleQuantityChange = (sizeId, change) => {
+    setQuantities(prev => {
+      const newQty = Math.max(0, prev[sizeId] + change);
+      const otherSizesQty = Object.entries(prev)
+        .filter(([id]) => id !== sizeId)
+        .reduce((sum, [_, qty]) => sum + qty, 0);
+
+      // Ensure at least one item remains across all sizes
+      if (newQty === 0 && otherSizesQty === 0) {
+        return prev;
+      }
+
+      return {
+        ...prev,
+        [sizeId]: newQty
+      };
+    });
   }
 
   const handleCheckout = async () => {
@@ -114,6 +129,11 @@ const CheckoutFlowInner = ({
       return;
     }
 
+    // Convert quantities to items array
+    const items = Object.entries(quantities)
+      .filter(([_, qty]) => qty > 0)
+      .map(([sz, qty]) => ({ size: sz, quantity: qty }));
+
     // Call backend to create the PaymentIntent (this generates ORD-xxxxx and clientSecret)
     let clientSecret = '';
     let orderId = '';
@@ -124,7 +144,7 @@ const CheckoutFlowInner = ({
         body: JSON.stringify({
           total: total,
           shipping: shippingDetails,
-          items: [{ size: customization.size, quantity }],
+          items: items,
           imageUrl: firebaseUrl,
           promoCode: appliedPromo
         })
@@ -170,7 +190,7 @@ const CheckoutFlowInner = ({
     // Save order in backend (client-side fallback/confirmation)
     const result = await processOrder({
       orderId: orderId,
-      items: [{ size: customization.size, quantity }],
+      items: items,
       shipping: shippingDetails,
       total: total,
       imageUrl: firebaseUrl,
@@ -257,23 +277,28 @@ const CheckoutFlowInner = ({
                   </div>
                 )}
                 <div className="flex-1">
-                  <h4 className="font-display font-bold text-xl text-slate-900 dark:text-white">{selectedStyle?.name} Sticker</h4>
-                  <div className="flex flex-wrap gap-2 mt-2">
-                    <span className="bg-slate-100 dark:bg-slate-600 px-2 py-0.5 rounded-md text-xs font-bold uppercase tracking-wide border border-slate-300 dark:border-slate-500">
-                      {sizes.find(s => s.id === customization.size)?.size}
-                    </span>
+                  <h4 className="font-display font-bold text-xl text-slate-900 dark:text-white mb-2">{selectedStyle?.name} Sticker</h4>
+                  <div className="space-y-1.5">
+                    {sizes.map(size => {
+                      const qty = quantities[size.id];
+                      if (qty === 0) return null;
+                      return (
+                        <div key={size.id} className="flex justify-between items-center text-sm font-bold text-slate-700 dark:text-slate-300">
+                          <span className="bg-slate-100 dark:bg-slate-600 px-2 py-0.5 rounded-md text-xs border border-slate-300 dark:border-slate-500">
+                            {qty}x {size.name} ({size.size})
+                          </span>
+                          <span>${(size.price * qty).toFixed(2)}</span>
+                        </div>
+                      )
+                    })}
                   </div>
                 </div>
               </div>
 
               <div className="border-t-2 border-dashed border-slate-300 dark:border-slate-600 pt-4">
                 <div className="flex justify-between text-sm font-bold text-slate-600 dark:text-slate-300 mb-1">
-                  <span>Base price</span>
-                  <span>${basePrice.toFixed(2)}</span>
-                </div>
-                <div className="flex justify-between text-sm font-bold text-slate-600 dark:text-slate-300 mb-1">
-                  <span>Quantity</span>
-                  <span>×{quantity}</span>
+                  <span>Base price subtotal</span>
+                  <span>${subtotalBeforeDiscount.toFixed(2)}</span>
                 </div>
                 {discountAmount > 0 && (
                   <div className="flex justify-between text-sm font-bold text-green-600 dark:text-green-400 mb-1">
@@ -291,58 +316,120 @@ const CheckoutFlowInner = ({
 
           {/* Quantity */}
           <div>
-            <h3 className="text-xl font-display font-black text-slate-900 dark:text-white uppercase mb-4">Quantity</h3>
+            <h3 className="text-xl font-display font-black text-slate-900 dark:text-white uppercase mb-4">Choose Quantities</h3>
             
             <div className="flex flex-col gap-5">
-              <div className="flex flex-wrap items-center gap-3 sm:gap-4">
-                <button
-                  onClick={() => handleQuantityChange(-1)}
-                  className="w-12 h-12 rounded-full border-4 border-black bg-white dark:bg-slate-700 flex items-center justify-center hover:bg-slate-50 dark:hover:bg-slate-600 shadow-hard active:shadow-none active:translate-y-1 transition-all"
-                >
-                  <Minus className="w-5 h-5 font-bold" />
-                </button>
-                <span className="text-2xl font-display font-black w-12 text-center text-slate-900 dark:text-white">{quantity}</span>
-                <button
-                  onClick={() => handleQuantityChange(1)}
-                  className="w-12 h-12 rounded-full border-4 border-black bg-white dark:bg-slate-700 flex items-center justify-center hover:bg-slate-50 dark:hover:bg-slate-600 shadow-hard active:shadow-none active:translate-y-1 transition-all"
-                >
-                  <Plus className="w-5 h-5 font-bold" />
-                </button>
-                
-                {quantity === 1 && (
-                  <div className="bg-secondary px-3 py-1 rounded-full border-2 border-black text-xs font-black uppercase shadow-sm rotate-2">
-                    Buy 2+ Save More
-                  </div>
-                )}
-                {quantity >= 2 && quantity < 3 && (
-                  <div className="bg-green-300 px-3 py-1 rounded-full border-2 border-black text-xs font-black uppercase shadow-sm rotate-2">
-                    5% OFF APPLIED!
-                  </div>
-                )}
-                {quantity >= 3 && quantity < 5 && (
-                  <div className="bg-green-400 px-3 py-1 rounded-full border-2 border-black text-xs font-black uppercase shadow-sm rotate-2">
-                    15% OFF APPLIED!
-                  </div>
-                )}
-                {quantity >= 5 && (
-                  <div className="bg-green-500 text-white px-3 py-1 rounded-full border-2 border-black text-xs font-black uppercase shadow-sm rotate-2">
-                    25% OFF MAX SAVINGS!
-                  </div>
-                )}
+              <div className="space-y-3">
+                {sizes.map((size) => {
+                  const qty = quantities[size.id];
+                  const isPrimary = customization.size === size.id;
+                  
+                  return (
+                    <div 
+                      key={size.id}
+                      className={`p-4 rounded-xl border-4 flex items-center justify-between transition-all ${
+                        qty > 0 
+                          ? 'border-black bg-white dark:bg-slate-700 shadow-hard' 
+                          : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800'
+                      }`}
+                    >
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <span className="font-display font-black text-lg text-slate-900 dark:text-white">{size.name}</span>
+                          {isPrimary && (
+                            <span className="bg-primary text-white text-[9px] font-black uppercase px-2 py-0.5 rounded-full border border-black">
+                              Selected Size
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-sm font-bold text-slate-500">{size.size} • ${size.price.toFixed(2)} each</div>
+                      </div>
+                      
+                      <div className="flex items-center gap-3">
+                        <button
+                          onClick={() => handleQuantityChange(size.id, -1)}
+                          className="w-10 h-10 rounded-full border-2 border-black bg-white dark:bg-slate-700 flex items-center justify-center hover:bg-slate-50 dark:hover:bg-slate-600 shadow-sm active:translate-y-[1px] transition-all"
+                        >
+                          <Minus className="w-4 h-4 font-bold" />
+                        </button>
+                        <span className="text-xl font-display font-black w-8 text-center text-slate-900 dark:text-white">{qty}</span>
+                        <button
+                          onClick={() => handleQuantityChange(size.id, 1)}
+                          className="w-10 h-10 rounded-full border-2 border-black bg-white dark:bg-slate-700 flex items-center justify-center hover:bg-slate-50 dark:hover:bg-slate-600 shadow-sm active:translate-y-[1px] transition-all"
+                        >
+                          <Plus className="w-4 h-4 font-bold" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Bundle Savings Status */}
+              <div className="bg-amber-50 dark:bg-slate-800/40 border-4 border-black p-4 rounded-xl shadow-hard flex flex-col gap-2">
+                <div className="flex items-center flex-wrap gap-2">
+                  <span className="font-display font-black text-slate-900 dark:text-white text-sm uppercase">Bundle Savings Status:</span>
+                  {totalQuantity === 1 && (
+                    <div className="bg-secondary px-3 py-1 rounded-full border-2 border-black text-xs font-black uppercase rotate-1">
+                      Buy 2+ Save More
+                    </div>
+                  )}
+                  {totalQuantity === 2 && (
+                    <div className="bg-green-300 px-3 py-1 rounded-full border-2 border-black text-xs font-black uppercase rotate-1">
+                      5% OFF APPLIED!
+                    </div>
+                  )}
+                  {totalQuantity >= 3 && totalQuantity < 5 && (
+                    <div className="bg-green-400 px-3 py-1 rounded-full border-2 border-black text-xs font-black uppercase rotate-1">
+                      15% OFF APPLIED!
+                    </div>
+                  )}
+                  {totalQuantity >= 5 && totalQuantity < 10 && (
+                    <div className="bg-green-500 text-white px-3 py-1 rounded-full border-2 border-black text-xs font-black uppercase rotate-1">
+                      25% OFF APPLIED!
+                    </div>
+                  )}
+                  {totalQuantity >= 10 && (
+                    <div className="bg-primary text-white px-3 py-1 rounded-full border-2 border-black text-xs font-black uppercase rotate-1 animate-bounce">
+                      35% OFF MAX SAVINGS!
+                    </div>
+                  )}
+                </div>
+                <p className="text-xs font-bold text-slate-600 dark:text-slate-400">
+                  {totalQuantity === 1 && "Add 1 more sticker (any size) to unlock a 5% discount!"}
+                  {totalQuantity === 2 && "Add 1 more sticker (any size) to step up to a 15% discount!"}
+                  {totalQuantity >= 3 && totalQuantity < 5 && `Add ${5 - totalQuantity} more sticker(s) to unlock a 25% discount!`}
+                  {totalQuantity >= 5 && totalQuantity < 10 && `Add ${10 - totalQuantity} more sticker(s) to unlock the ultimate 35% discount!`}
+                  {totalQuantity >= 10 && "Wow! You've unlocked the highest possible bundle discount of 35%!"}
+                </p>
               </div>
 
               {/* Bundle Shortcuts */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <button 
-                  onClick={() => setQuantity(2)}
-                  className={`flex sm:flex-col items-center justify-between sm:justify-center p-3 rounded-xl border-4 transition-all cursor-pointer ${quantity === 2 ? 'border-black bg-white dark:bg-slate-700 shadow-hard -translate-y-1' : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:border-black hover:-translate-y-1'}`}
+                  onClick={() => {
+                    const primary = customization.size || 'medium';
+                    setQuantities({
+                      small: primary === 'small' ? 2 : 0,
+                      medium: primary === 'medium' ? 2 : 0,
+                      large: primary === 'large' ? 2 : 0
+                    });
+                  }}
+                  className={`flex sm:flex-col items-center justify-between sm:justify-center p-3 rounded-xl border-4 transition-all cursor-pointer ${totalQuantity === 2 ? 'border-black bg-white dark:bg-slate-700 shadow-hard -translate-y-1' : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:border-black hover:-translate-y-1'}`}
                 >
                   <span className="font-display font-black text-lg text-slate-900 dark:text-white">2 Pack</span>
-                  <span className="text-sm font-bold text-green-600 dark:text-green-400 sm:mt-1">Save 5%</span>
+                  <span className="text-xs font-bold text-green-600 dark:text-green-400 sm:mt-1">Save 5%</span>
                 </button>
                 <button 
-                  onClick={() => setQuantity(3)}
-                  className={`flex sm:flex-col items-center justify-between sm:justify-center p-3 rounded-xl border-4 transition-all cursor-pointer relative overflow-hidden ${quantity >= 3 && quantity < 5 ? 'border-black bg-white dark:bg-slate-700 shadow-hard -translate-y-1' : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:border-black hover:-translate-y-1'}`}
+                  onClick={() => {
+                    const primary = customization.size || 'medium';
+                    setQuantities({
+                      small: primary === 'small' ? 3 : 0,
+                      medium: primary === 'medium' ? 3 : 0,
+                      large: primary === 'large' ? 3 : 0
+                    });
+                  }}
+                  className={`flex sm:flex-col items-center justify-between sm:justify-center p-3 rounded-xl border-4 transition-all cursor-pointer relative overflow-hidden ${totalQuantity === 3 ? 'border-black bg-white dark:bg-slate-700 shadow-hard -translate-y-1' : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:border-black hover:-translate-y-1'}`}
                 >
                   <div className="hidden sm:block absolute top-0 right-0 bg-secondary text-black text-[9px] font-black uppercase px-2 py-0.5 rounded-bl-lg border-b-2 border-l-2 border-black">
                     Popular
@@ -353,22 +440,29 @@ const CheckoutFlowInner = ({
                       Popular
                     </span>
                   </div>
-                  <span className="text-sm font-bold text-green-600 dark:text-green-400 sm:mt-1">Save 15%</span>
+                  <span className="text-xs font-bold text-green-600 dark:text-green-400 sm:mt-1">Save 15%</span>
                 </button>
                 <button 
-                  onClick={() => setQuantity(Math.max(5, quantity >= 5 ? quantity : 5))}
-                  className={`flex sm:flex-col items-center justify-between sm:justify-center p-3 rounded-xl border-4 transition-all cursor-pointer relative overflow-hidden ${quantity >= 5 ? 'border-black bg-primary/10 shadow-hard -translate-y-1' : 'border-slate-200 dark:border-slate-700 bg-primary/5 hover:bg-primary/10 hover:border-black hover:-translate-y-1'}`}
+                  onClick={() => {
+                    const primary = customization.size || 'medium';
+                    setQuantities({
+                      small: primary === 'small' ? 5 : 0,
+                      medium: primary === 'medium' ? 5 : 0,
+                      large: primary === 'large' ? 5 : 0
+                    });
+                  }}
+                  className={`flex sm:flex-col items-center justify-between sm:justify-center p-3 rounded-xl border-4 transition-all cursor-pointer relative overflow-hidden ${totalQuantity === 5 ? 'border-black bg-primary/10 shadow-hard -translate-y-1' : 'border-slate-200 dark:border-slate-700 bg-primary/5 hover:bg-primary/10 hover:border-black hover:-translate-y-1'}`}
                 >
                   <div className="hidden sm:block absolute top-0 right-0 bg-primary text-white text-[9px] font-black uppercase px-2 py-0.5 rounded-bl-lg border-b-2 border-l-2 border-black">
                     Best Deal
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className="font-display font-black text-lg text-slate-900 dark:text-white">5+ Pack</span>
+                    <span className="font-display font-black text-lg text-slate-900 dark:text-white">5 Pack</span>
                     <span className="bg-primary text-white text-[9px] font-black uppercase px-2 py-0.5 rounded-md border-2 border-black sm:hidden">
                       Best Deal
                     </span>
                   </div>
-                  <span className="text-sm font-bold text-green-600 dark:text-green-400 sm:mt-1">Save 25%</span>
+                  <span className="text-xs font-bold text-green-600 dark:text-green-400 sm:mt-1">Save 25%</span>
                 </button>
               </div>
             </div>
@@ -615,10 +709,25 @@ const CheckoutFlowInner = ({
 }
 
 const CheckoutFlow = (props) => {
-  const [quantity, setQuantity] = useState(1)
+  const [quantities, setQuantities] = useState({
+    small: props.customization.size === 'small' ? 1 : 0,
+    medium: props.customization.size === 'medium' ? 1 : 0,
+    large: props.customization.size === 'large' ? 1 : 0
+  })
   const [shipping, setShipping] = useState('standard')
   const [stripePromise, setStripePromise] = useState(() => cachedStripePromise)
   const [keyError, setKeyError] = useState(null)
+
+  useEffect(() => {
+    const primarySize = props.customization.size || 'medium';
+    setQuantities(prev => {
+      if (prev[primarySize] > 0) return prev;
+      return {
+        ...prev,
+        [primarySize]: 1
+      };
+    });
+  }, [props.customization.size]);
 
   useEffect(() => {
     if (stripePromise) return;
@@ -668,17 +777,21 @@ const CheckoutFlow = (props) => {
   ]
 
   const getDiscountPercent = (qty) => {
+    if (qty >= 10) return 0.35;
     if (qty >= 5) return 0.25;
     if (qty >= 3) return 0.15;
     if (qty >= 2) return 0.05;
     return 0;
   }
 
-  const basePrice = sizes.find(s => s.id === props.customization.size)?.price || 8.99
+  const totalQuantity = quantities.small + quantities.medium + quantities.large
   const shippingPrice = shippingOptions.find(s => s.id === shipping)?.price || 4.29
   
-  const discountPercent = getDiscountPercent(quantity)
-  const subtotalBeforeDiscount = basePrice * quantity
+  const discountPercent = getDiscountPercent(totalQuantity)
+  const subtotalBeforeDiscount = 
+    (quantities.small * 7.99) +
+    (quantities.medium * 8.99) +
+    (quantities.large * 11.99)
   const discountAmount = subtotalBeforeDiscount * discountPercent
   const subtotal = subtotalBeforeDiscount - discountAmount
   
@@ -719,15 +832,16 @@ const CheckoutFlow = (props) => {
     <Elements stripe={stripePromise} options={options}>
       <CheckoutFlowInner 
         {...props} 
-        quantity={quantity}
-        setQuantity={setQuantity}
+        quantities={quantities}
+        setQuantities={setQuantities}
+        totalQuantity={totalQuantity}
+        subtotalBeforeDiscount={subtotalBeforeDiscount}
         shipping={shipping}
         setShipping={setShipping}
         total={total}
         subtotal={subtotal}
         discountAmount={discountAmount}
         discountPercent={discountPercent}
-        basePrice={basePrice}
         shippingPrice={shippingPrice}
         sizes={sizes}
         shippingOptions={shippingOptions}
