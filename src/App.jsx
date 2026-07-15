@@ -239,7 +239,7 @@ function App() {
               </div>
 
               {/* Main Content Card */}
-              <div className="bg-white dark:bg-slate-800 rounded-custom border-4 border-black shadow-hard p-6 md:p-10 relative overflow-hidden">
+              <div className="bg-white dark:bg-slate-800 rounded-custom border-4 border-black shadow-hard p-4 sm:p-6 md:p-10 relative overflow-hidden">
                 <div className="absolute top-0 left-0 w-full h-2 bg-gradient-to-r from-primary via-secondary to-kawaii"></div>
                 {getCurrentComponent()}
               </div>

@@ -245,7 +245,7 @@ const CheckoutFlowInner = ({
           <div>
             <h3 className="text-xl font-display font-black text-slate-900 dark:text-white uppercase mb-4">Order Summary</h3>
 
-            <div className="bg-white dark:bg-slate-700 rounded-sticker border-4 border-black shadow-hard p-6 space-y-4">
+            <div className="bg-white dark:bg-slate-700 rounded-sticker border-4 border-black shadow-hard p-4 sm:p-6 space-y-4">
               <div className="flex items-center space-x-4">
                 {uploadedImage && (
                   <div className="w-20 h-20 rounded-xl border-4 border-black overflow-hidden bg-slate-100 flex-shrink-0">
@@ -294,7 +294,7 @@ const CheckoutFlowInner = ({
             <h3 className="text-xl font-display font-black text-slate-900 dark:text-white uppercase mb-4">Quantity</h3>
             
             <div className="flex flex-col gap-5">
-              <div className="flex items-center space-x-4">
+              <div className="flex flex-wrap items-center gap-3 sm:gap-4">
                 <button
                   onClick={() => handleQuantityChange(-1)}
                   className="w-12 h-12 rounded-full border-4 border-black bg-white dark:bg-slate-700 flex items-center justify-center hover:bg-slate-50 dark:hover:bg-slate-600 shadow-hard active:shadow-none active:translate-y-1 transition-all"
@@ -332,33 +332,43 @@ const CheckoutFlowInner = ({
               </div>
 
               {/* Bundle Shortcuts */}
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <button 
                   onClick={() => setQuantity(2)}
-                  className={`flex flex-col items-center p-3 rounded-xl border-4 transition-all cursor-pointer ${quantity === 2 ? 'border-black bg-white dark:bg-slate-700 shadow-hard -translate-y-1' : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:border-black hover:-translate-y-1'}`}
+                  className={`flex sm:flex-col items-center justify-between sm:justify-center p-3 rounded-xl border-4 transition-all cursor-pointer ${quantity === 2 ? 'border-black bg-white dark:bg-slate-700 shadow-hard -translate-y-1' : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:border-black hover:-translate-y-1'}`}
                 >
                   <span className="font-display font-black text-lg text-slate-900 dark:text-white">2 Pack</span>
-                  <span className="text-sm font-bold text-green-600 dark:text-green-400 mt-1">Save 5%</span>
+                  <span className="text-sm font-bold text-green-600 dark:text-green-400 sm:mt-1">Save 5%</span>
                 </button>
                 <button 
                   onClick={() => setQuantity(3)}
-                  className={`flex flex-col items-center p-3 rounded-xl border-4 transition-all cursor-pointer relative overflow-hidden ${quantity >= 3 && quantity < 5 ? 'border-black bg-white dark:bg-slate-700 shadow-hard -translate-y-1' : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:border-black hover:-translate-y-1'}`}
+                  className={`flex sm:flex-col items-center justify-between sm:justify-center p-3 rounded-xl border-4 transition-all cursor-pointer relative overflow-hidden ${quantity >= 3 && quantity < 5 ? 'border-black bg-white dark:bg-slate-700 shadow-hard -translate-y-1' : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:border-black hover:-translate-y-1'}`}
                 >
-                  <div className="absolute top-0 right-0 bg-secondary text-black text-[9px] font-black uppercase px-2 py-0.5 rounded-bl-lg border-b-2 border-l-2 border-black">
+                  <div className="hidden sm:block absolute top-0 right-0 bg-secondary text-black text-[9px] font-black uppercase px-2 py-0.5 rounded-bl-lg border-b-2 border-l-2 border-black">
                     Popular
                   </div>
-                  <span className="font-display font-black text-lg text-slate-900 dark:text-white">3 Pack</span>
-                  <span className="text-sm font-bold text-green-600 dark:text-green-400 mt-1">Save 15%</span>
+                  <div className="flex items-center gap-2">
+                    <span className="font-display font-black text-lg text-slate-900 dark:text-white">3 Pack</span>
+                    <span className="bg-secondary text-black text-[9px] font-black uppercase px-2 py-0.5 rounded-md border-2 border-black sm:hidden">
+                      Popular
+                    </span>
+                  </div>
+                  <span className="text-sm font-bold text-green-600 dark:text-green-400 sm:mt-1">Save 15%</span>
                 </button>
                 <button 
                   onClick={() => setQuantity(Math.max(5, quantity >= 5 ? quantity : 5))}
-                  className={`flex flex-col items-center p-3 rounded-xl border-4 transition-all cursor-pointer relative overflow-hidden ${quantity >= 5 ? 'border-black bg-primary/10 shadow-hard -translate-y-1' : 'border-slate-200 dark:border-slate-700 bg-primary/5 hover:bg-primary/10 hover:border-black hover:-translate-y-1'}`}
+                  className={`flex sm:flex-col items-center justify-between sm:justify-center p-3 rounded-xl border-4 transition-all cursor-pointer relative overflow-hidden ${quantity >= 5 ? 'border-black bg-primary/10 shadow-hard -translate-y-1' : 'border-slate-200 dark:border-slate-700 bg-primary/5 hover:bg-primary/10 hover:border-black hover:-translate-y-1'}`}
                 >
-                  <div className="absolute top-0 right-0 bg-primary text-white text-[9px] font-black uppercase px-2 py-0.5 rounded-bl-lg border-b-2 border-l-2 border-black">
+                  <div className="hidden sm:block absolute top-0 right-0 bg-primary text-white text-[9px] font-black uppercase px-2 py-0.5 rounded-bl-lg border-b-2 border-l-2 border-black">
                     Best Deal
                   </div>
-                  <span className="font-display font-black text-lg text-slate-900 dark:text-white">5+ Pack</span>
-                  <span className="text-sm font-bold text-green-600 dark:text-green-400 mt-1">Save 25%</span>
+                  <div className="flex items-center gap-2">
+                    <span className="font-display font-black text-lg text-slate-900 dark:text-white">5+ Pack</span>
+                    <span className="bg-primary text-white text-[9px] font-black uppercase px-2 py-0.5 rounded-md border-2 border-black sm:hidden">
+                      Best Deal
+                    </span>
+                  </div>
+                  <span className="text-sm font-bold text-green-600 dark:text-green-400 sm:mt-1">Save 25%</span>
                 </button>
               </div>
             </div>
@@ -407,7 +417,7 @@ const CheckoutFlowInner = ({
                 onChange={handleInputChange}
                 className="w-full p-4 rounded-xl border-4 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-bold focus:border-black focus:outline-none transition-colors"
               />
-              <div className="grid grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <input
                   type="text"
                   name="city"
@@ -473,9 +483,9 @@ const CheckoutFlowInner = ({
           </div>
 
           {/* Promo Code Input */}
-          <div className="bg-white dark:bg-slate-800 rounded-custom p-6 border-4 border-black shadow-hard">
+          <div className="bg-white dark:bg-slate-800 rounded-custom p-4 sm:p-6 border-4 border-black shadow-hard">
             <h3 className="text-lg font-display font-black text-slate-900 dark:text-white mb-3 uppercase">Promo Code</h3>
-            <div className="flex gap-2">
+            <div className="flex flex-col sm:flex-row gap-2">
               <input
                 type="text"
                 placeholder="Enter promo code"
@@ -525,7 +535,7 @@ const CheckoutFlowInner = ({
           </div>
 
           {/* Order Total */}
-          <div className="bg-secondary rounded-custom p-8 border-4 border-black shadow-hard relative overflow-hidden">
+          <div className="bg-secondary rounded-custom p-4 sm:p-8 border-4 border-black shadow-hard relative overflow-hidden">
             <div className="absolute top-0 left-0 w-full h-full bg-dots opacity-10 pointer-events-none"></div>
             <h3 className="text-xl font-display font-black text-slate-900 mb-4 uppercase relative z-10">Total</h3>
             <div className="space-y-2 relative z-10">
@@ -543,7 +553,7 @@ const CheckoutFlowInner = ({
                   <span>-${((subtotal + shippingPrice) - 0.50).toFixed(2)}</span>
                 </div>
               )}
-              <div className="border-t-2 border-black pt-4 flex justify-between text-3xl font-display font-black text-slate-900 mt-4">
+              <div className="border-t-2 border-black pt-4 flex justify-between text-2xl sm:text-3xl font-display font-black text-slate-900 mt-4">
                 <span>Total</span>
                 <span>${total.toFixed(2)}</span>
               </div>
@@ -559,7 +569,7 @@ const CheckoutFlowInner = ({
           </div>
           
           {/* Stripe Payment Element */}
-          <div className="bg-white dark:bg-slate-700 p-6 rounded-xl border-4 border-slate-200 dark:border-slate-600">
+          <div className="bg-white dark:bg-slate-700 p-4 sm:p-6 rounded-xl border-4 border-slate-200 dark:border-slate-600">
             <h3 className="text-xl font-display font-black text-slate-900 dark:text-white uppercase mb-4">Payment Info</h3>
             <PaymentElement />
           </div>
@@ -580,7 +590,7 @@ const CheckoutFlowInner = ({
           onClick={handleCheckout}
           disabled={!isFormValid || isProcessing}
           className={`
-            btn-primary flex items-center text-xl px-10 py-5 shadow-[8px_8px_0_0_#000]
+            btn-primary flex items-center text-lg sm:text-xl px-6 sm:px-10 py-4 sm:py-5 shadow-[8px_8px_0_0_#000]
             ${isFormValid && !isProcessing
               ? 'hover:shadow-[10px_10px_0_0_#000] active:shadow-none active:translate-y-2'
               : 'opacity-50 cursor-not-allowed shadow-none'
@@ -613,16 +623,7 @@ const CheckoutFlow = (props) => {
   useEffect(() => {
     if (stripePromise) return;
 
-    // 1. Try to read from build-time VITE_STRIPE_PUBLIC_KEY
-    const envKey = import.meta.env.VITE_STRIPE_PUBLIC_KEY;
-    if (envKey && envKey !== 'pk_test_dummy') {
-      const promise = loadStripe(envKey);
-      cachedStripePromise = promise;
-      setStripePromise(promise);
-      return;
-    }
-
-    // 2. Fetch dynamically from backend config
+    // 1. Fetch dynamically from backend config first to get live key in production
     const apiUrl = getApiUrl('/stripe-key');
     fetch(apiUrl)
       .then((res) => {
@@ -635,12 +636,22 @@ const CheckoutFlow = (props) => {
           cachedStripePromise = promise;
           setStripePromise(promise);
         } else {
-          throw new Error('Stripe publishable key is not configured in the environment.');
+          throw new Error('No valid Stripe key from backend');
         }
       })
-      .catch((err) => {
-        console.error("Failed to load Stripe configuration:", err);
-        setKeyError(err.message || 'Configuration error');
+      .catch((backendErr) => {
+        console.log("Backend Stripe key fetch failed, checking local env fallback:", backendErr.message);
+        
+        // 2. Fall back to build-time VITE_STRIPE_PUBLIC_KEY
+        const envKey = import.meta.env.VITE_STRIPE_PUBLIC_KEY;
+        if (envKey && envKey !== 'pk_test_dummy') {
+          const promise = loadStripe(envKey);
+          cachedStripePromise = promise;
+          setStripePromise(promise);
+        } else {
+          console.error("Failed to load Stripe configuration from backend and no build fallback key is configured:", backendErr);
+          setKeyError('Stripe publishable key is not configured.');
+        }
       });
   }, [stripePromise]);
 
