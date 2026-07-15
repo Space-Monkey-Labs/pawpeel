@@ -670,13 +670,21 @@ const AdminDashboard = ({ onBack }) => {
               <div className="space-y-6">
                 <div>
                   <h4 className="text-xs font-black uppercase text-slate-400 mb-2">Customer Shipping</h4>
-                  <div className="font-bold leading-tight">
-                    <p className="text-lg font-black">{selectedOrder.shipping.fullName}</p>
-                    <p className="text-slate-500 mb-2">{selectedOrder.shipping.email}</p>
-                    <p>{selectedOrder.shipping.address}</p>
-                    {selectedOrder.shipping.address2 && <p>{selectedOrder.shipping.address2}</p>}
-                    <p>{selectedOrder.shipping.city}, {selectedOrder.shipping.state} {selectedOrder.shipping.zip}</p>
-                  </div>
+                  {selectedOrder.shipping ? (
+                    <div className="font-bold leading-tight">
+                      <p className="text-lg font-black">{selectedOrder.shipping.fullName || 'No Name'}</p>
+                      <p className="text-slate-500 mb-2">{selectedOrder.shipping.email || 'No Email'}</p>
+                      <p>{selectedOrder.shipping.address || 'No Address'}</p>
+                      {selectedOrder.shipping.address2 && <p>{selectedOrder.shipping.address2}</p>}
+                      <p>
+                        {selectedOrder.shipping.city || ''}
+                        {selectedOrder.shipping.state ? `, ${selectedOrder.shipping.state}` : ''}
+                        {selectedOrder.shipping.zip ? ` ${selectedOrder.shipping.zip}` : ''}
+                      </p>
+                    </div>
+                  ) : (
+                    <p className="font-bold text-slate-500">No shipping details provided</p>
+                  )}
                 </div>
 
                 <div>
