@@ -26,7 +26,14 @@ const CheckoutFlowInner = ({
   basePrice,
   shippingPrice,
   sizes,
-  shippingOptions
+  shippingOptions,
+  appliedPromo,
+  setAppliedPromo,
+  promoCodeInput,
+  setPromoCodeInput,
+  promoError,
+  setPromoError,
+  isPromoApplied
 }) => {
   const [isProcessing, setIsProcessing] = useState(false)
   const [orderComplete, setOrderComplete] = useState(null)
@@ -90,7 +97,8 @@ const CheckoutFlowInner = ({
           total: total,
           shipping: shippingDetails,
           items: [{ size: customization.size, quantity }],
-          imageUrl: firebaseUrl
+          imageUrl: firebaseUrl,
+          promoCode: appliedPromo
         })
       });
 
@@ -137,7 +145,8 @@ const CheckoutFlowInner = ({
       items: [{ size: customization.size, quantity }],
       shipping: shippingDetails,
       total: total,
-      imageUrl: firebaseUrl
+      imageUrl: firebaseUrl,
+      promoCode: appliedPromo
     })
 
     setIsProcessing(false)
@@ -421,6 +430,58 @@ const CheckoutFlowInner = ({
             </div>
           </div>
 
+          {/* Promo Code Input */}
+          <div className="bg-white dark:bg-slate-800 rounded-custom p-6 border-4 border-black shadow-hard">
+            <h3 className="text-lg font-display font-black text-slate-900 dark:text-white mb-3 uppercase">Promo Code</h3>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                placeholder="Enter promo code"
+                value={promoCodeInput}
+                onChange={(e) => setPromoCodeInput(e.target.value)}
+                disabled={isPromoApplied}
+                className="flex-1 p-3 rounded-xl border-4 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-bold focus:border-black focus:outline-none transition-colors"
+              />
+              {!isPromoApplied ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const code = promoCodeInput.trim().toUpperCase();
+                    if (code === 'PAWTEST') {
+                      setAppliedPromo(code);
+                      setPromoError('');
+                    } else if (code) {
+                      setPromoError('Invalid promo code');
+                    } else {
+                      setPromoError('Please enter a code');
+                    }
+                  }}
+                  className="bg-black text-white px-5 py-3 rounded-xl font-display font-black border-4 border-black shadow-[4px_4px_0_0_#000] active:translate-y-1 active:shadow-none hover:bg-slate-800 transition-all uppercase text-sm"
+                >
+                  Apply
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAppliedPromo('');
+                    setPromoCodeInput('');
+                    setPromoError('');
+                  }}
+                  className="bg-red-500 text-white px-5 py-3 rounded-xl font-display font-black border-4 border-black shadow-[4px_4px_0_0_#000] active:translate-y-1 active:shadow-none hover:bg-red-600 transition-all uppercase text-sm"
+                >
+                  Remove
+                </button>
+              )}
+            </div>
+            {promoError && (
+              <p className="text-red-500 font-bold text-sm mt-2">{promoError}</p>
+            )}
+            {isPromoApplied && (
+              <p className="text-green-600 font-bold text-sm mt-2">Promo code applied: $0.50 test pricing active!</p>
+            )}
+          </div>
+
           {/* Order Total */}
           <div className="bg-secondary rounded-custom p-8 border-4 border-black shadow-hard relative overflow-hidden">
             <div className="absolute top-0 left-0 w-full h-full bg-dots opacity-10 pointer-events-none"></div>
@@ -434,6 +495,12 @@ const CheckoutFlowInner = ({
                 <span>Shipping</span>
                 <span>${shippingPrice.toFixed(2)}</span>
               </div>
+              {isPromoApplied && (
+                <div className="flex justify-between font-bold text-green-700">
+                  <span>Promo Code (PAWTEST)</span>
+                  <span>-${((subtotal + shippingPrice) - 0.50).toFixed(2)}</span>
+                </div>
+              )}
               <div className="border-t-2 border-black pt-4 flex justify-between text-3xl font-display font-black text-slate-900 mt-4">
                 <span>Total</span>
                 <span>${total.toFixed(2)}</span>
@@ -561,7 +628,13 @@ const CheckoutFlow = (props) => {
   const subtotalBeforeDiscount = basePrice * quantity
   const discountAmount = subtotalBeforeDiscount * discountPercent
   const subtotal = subtotalBeforeDiscount - discountAmount
-  const total = subtotal + shippingPrice
+  
+  const [promoCodeInput, setPromoCodeInput] = useState('')
+  const [appliedPromo, setAppliedPromo] = useState('')
+  const [promoError, setPromoError] = useState('')
+  
+  const isPromoApplied = appliedPromo.toUpperCase() === 'PAWTEST'
+  const total = isPromoApplied ? 0.50 : (subtotal + shippingPrice)
 
   const options = useMemo(() => ({
     mode: 'payment',
@@ -605,6 +678,13 @@ const CheckoutFlow = (props) => {
         shippingPrice={shippingPrice}
         sizes={sizes}
         shippingOptions={shippingOptions}
+        appliedPromo={appliedPromo}
+        setAppliedPromo={setAppliedPromo}
+        promoCodeInput={promoCodeInput}
+        setPromoCodeInput={setPromoCodeInput}
+        promoError={promoError}
+        setPromoError={setPromoError}
+        isPromoApplied={isPromoApplied}
       />
     </Elements>
   )

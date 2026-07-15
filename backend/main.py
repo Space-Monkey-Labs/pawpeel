@@ -142,6 +142,7 @@ class OrderPayload(BaseModel):
     shipping: ShippingDetails
     total: float
     imageUrl: str | None = None
+    promoCode: str | None = None
 
 # --- InMemory IP-Based Rate Limiter ---
 import time
@@ -356,6 +357,10 @@ async def fulfill_order(order_id: str, data: dict, total_amount: float):
 async def place_order(payload: OrderPayload):
     order_id = payload.orderId or f"ORD-{random.randint(10000, 99999)}"
     
+    total = payload.total
+    if payload.promoCode and payload.promoCode.strip().upper() == "PAWTEST":
+        total = 0.50
+    
     # Map payload to fulfillment helper structure
     fulfillment_data = {
         "shipping": payload.shipping.model_dump(),
@@ -363,7 +368,7 @@ async def place_order(payload: OrderPayload):
         "imageUrl": payload.imageUrl
     }
     
-    await fulfill_order(order_id, fulfillment_data, payload.total)
+    await fulfill_order(order_id, fulfillment_data, total)
     
     return {
         "success": True,
@@ -376,6 +381,10 @@ async def place_order(payload: OrderPayload):
 async def create_payment_intent(payload: dict):
     try:
         total = payload.get("total", 0)
+        promo_code = payload.get("promoCode", "").strip().upper() if payload.get("promoCode") else ""
+        if promo_code == "PAWTEST":
+            total = 0.50
+            
         shipping = payload.get("shipping", {})
         items = payload.get("items", [])
         image_url = payload.get("imageUrl", "")
@@ -396,7 +405,8 @@ async def create_payment_intent(payload: dict):
             "shipping_city": shipping.get("city", ""),
             "shipping_state": shipping.get("state", ""),
             "shipping_zip": shipping.get("zip", ""),
-            "items": json.dumps(items)
+            "items": json.dumps(items),
+            "promoCode": promo_code
         }
         
         if not stripe.api_key or stripe.api_key == "sk_test_...":
