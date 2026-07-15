@@ -420,6 +420,18 @@ async def create_payment_intent(payload: dict):
         return {"error": str(e)}, 400
 
 
+@app.get("/stripe-key")
+def get_stripe_key():
+    pub_key = (
+        os.getenv("STRIPE_PUBLISHABLE_KEY") or 
+        os.getenv("STRIPE_PUBLIC_KEY") or 
+        os.getenv("VITE_STRIPE_PUBLIC_KEY") or 
+        "pk_test_dummy"
+    )
+    return {"publishableKey": pub_key}
+
+
+
 @app.post("/webhooks/stripe")
 async def stripe_webhook(request: Request):
     payload = await request.body()
@@ -784,6 +796,9 @@ class PubSubMessage(BaseModel):
     message: dict
     subscription: str
 
+# Cache for in-memory deduplication when Firestore is disabled
+notified_alerts_cache = set()
+
 @app.post("/webhooks/gcp-budget")
 async def gcp_budget_webhook(payload: PubSubMessage):
     token = os.getenv("TELEGRAM_BOT_TOKEN")
@@ -799,11 +814,46 @@ async def gcp_budget_webhook(payload: PubSubMessage):
         data_decoded = base64.b64decode(data_b64).decode("utf-8")
         budget_info = json.loads(data_decoded)
         
+        # 1. Pub/Sub sends routine cost updates periodically even if no threshold is met.
+        # The key "alertThresholdExceeded" is ONLY present when a threshold is actually exceeded.
+        if "alertThresholdExceeded" not in budget_info:
+            print("GCP budget webhook received routine cost update (no threshold exceeded). Skipping alert.")
+            return {"ok": True, "message": "Skipped routine update"}
+
         display_name = budget_info.get("budgetDisplayName", "Google Cloud Budget")
         cost = float(budget_info.get("costAmount", 0.0))
         budget = float(budget_info.get("budgetAmount", 0.0))
-        threshold = budget_info.get("alertThresholdExceeded", 0.0)
+        threshold = float(budget_info["alertThresholdExceeded"])
+        interval_start = budget_info.get("costIntervalStart", "")
         
+        # 2. Prevent duplicate alerts for the same threshold within the same billing period.
+        # GCP sends notifications periodically even after a threshold is crossed, repeating the last crossed threshold.
+        cache_key = f"{display_name}_{interval_start}_{threshold}"
+        
+        if db:
+            # Firestore-based deduplication
+            doc_id = f"budget_{display_name}_{interval_start}_{threshold}".replace("/", "_").replace(" ", "_").replace(":", "_")
+            doc_ref = db.collection("budget_alerts").document(doc_id)
+            if doc_ref.get().exists:
+                print(f"Already notified via Firestore for threshold {threshold} in period {interval_start}. Skipping alert.")
+                return {"ok": True, "message": "Already notified (Firestore)"}
+            
+            # Record notification in Firestore
+            doc_ref.set({
+                "budgetDisplayName": display_name,
+                "costIntervalStart": interval_start,
+                "threshold": threshold,
+                "costAmount": cost,
+                "budgetAmount": budget,
+                "notifiedAt": firestore.SERVER_TIMESTAMP
+            })
+        else:
+            # Fallback in-memory deduplication
+            if cache_key in notified_alerts_cache:
+                print(f"Already notified via Memory for threshold {threshold} in period {interval_start}. Skipping alert.")
+                return {"ok": True, "message": "Already notified (Memory)"}
+            notified_alerts_cache.add(cache_key)
+
         text = (
             f"⚠️ *GCP Billing Alert!*\n\n"
             f"📊 *Budget Name:* {display_name}\n"
@@ -821,6 +871,7 @@ async def gcp_budget_webhook(payload: PubSubMessage):
     except Exception as e:
         print(f"Failed to process billing alert: {e}")
         return {"ok": False, "error": str(e)}
+
 
 # --- Archive and Delete Endpoints ---
 
