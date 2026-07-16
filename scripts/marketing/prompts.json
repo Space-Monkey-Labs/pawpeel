@@ -1,0 +1,116 @@
+{
+  "styles": {
+    "tactical": "wearing military camouflage vest, tan combat helmet with night vision goggles, clear tactical eye protection, dog tags, pouches with dog bones",
+    "kawaii": "playful, ultra-adorable Kawaii-style illustration, soft rounded vector art, sugary pastel colors, tiny smile",
+    "toon": "friendly hand-drawn cartoon illustration, wearing a simple bright blue collar with a small bone-shaped tag",
+    "hypebeast": "wearing an oversized puffer jacket, chunky gold chain necklace with a bone pendant, retro colorful sunglasses, backwards snapback hat, vibrant vector pop-art illustration",
+    "royalty": "wearing highly detailed Renaissance royal clothing, crimson velvet cape with gold trim, ornate jeweled crown, regal and proud posture, detailed storybook illustration",
+    "astronaut": "wearing a futuristic astronaut spacesuit, reflective bubble helmet, high-tech chest plate with a paw print logo, floating in zero gravity posture, detailed comic book illustration",
+    "camper": "wearing a cozy knit sweater, miniature hiking backpack, colorful bandana around the neck, detailed charming cartoon illustration"
+  },
+  "sticker_base_template": "A die-cut vinyl sticker illustration of a {breed} dog named {pet_name} in {style_name} style: {style_desc}. Bold clean outline, thick white sticker border around the edge like a printed die-cut sticker, slightly glossy finish, flat colors with soft cel-shaded shading, centered on a plain white background, no drop shadow, product-photography style flat lay. No text.",
+  "prompts": [
+    {
+      "id": "before_photo",
+      "label": "Before - realistic pet photo",
+      "template": "A candid, slightly imperfect phone-quality photo of a {breed} dog named {pet_name} with {coloring}, sitting indoors near a window with natural daylight. Casual home background, slightly soft focus, realistic amateur smartphone photography style, not professional or staged. The dog looking toward camera with a relaxed, everyday expression. No text, no graphics.",
+      "uses_style": false
+    },
+    {
+      "id": "after_sticker",
+      "label": "After - sticker style (one per style)",
+      "template": "A die-cut vinyl sticker illustration of a {breed} dog in {style_name} style: {style_desc}. Bold clean outline, thick white sticker border around the edge like a printed die-cut sticker, slightly glossy finish, flat colors with soft cel-shaded shading, centered on a plain white background, no drop shadow, product-photography style flat lay. No text.",
+      "uses_style": true
+    },
+    {
+      "id": "before_after_oneshot",
+      "label": "One-shot before/after split",
+      "template": "Split-screen advertising image, vertical dividing line down the center with a jagged torn-paper edge. LEFT side: a candid realistic phone photo of a {breed} dog named {pet_name}, natural indoor lighting, everyday casual home setting. RIGHT side: the same dog reimagined as a bold die-cut sticker illustration in {style_name} style ({style_desc}), thick white sticker border, glossy finish, on a plain cream background. High contrast between the realistic left side and the illustrated right side. No text.",
+      "uses_style": true
+    },
+    {
+      "id": "style_grid",
+      "label": "Style grid (2x3 of one dog, multiple styles)",
+      "template": "A clean flat-lay grid of 6 die-cut vinyl pet stickers arranged in a 2x3 layout on a soft cream background with a subtle dot pattern. Each sticker shows the same {breed} dog in a different illustrated style: kawaii style, friendly toon style, tactical military style, hypebeast streetwear style, detailed royalty style, and astronaut spacesuit style. Each sticker has a thick white die-cut border and consistent soft shadow. Evenly spaced, product-catalog photography style, no text or labels.",
+      "uses_style": false
+    },
+    {
+      "id": "lifestyle_laptop",
+      "label": "Lifestyle - sticker on laptop",
+      "template": "A photorealistic lifestyle product photo of a die-cut vinyl sticker of a {breed} dog in {style_name} style applied to the lid of a matte black laptop, viewed at a slight angle. The sticker has a glossy finish and visible white die-cut border, looks physically applied with a tiny bit of natural texture/reflection. Background is a cozy desk setup, soft natural window light, shallow depth of field. Realistic commercial product photography, no text overlay.",
+      "uses_style": true
+    },
+    {
+      "id": "lifestyle_bottle",
+      "label": "Lifestyle - sticker on water bottle",
+      "template": "A photorealistic lifestyle product photo of a die-cut vinyl sticker of a {breed} dog in {style_name} style applied to a stainless steel water bottle, condensation droplets visible, outdoor daylight, shallow depth of field, realistic commercial product photography, no text overlay.",
+      "uses_style": true
+    },
+    {
+      "id": "lifestyle_fridge",
+      "label": "Lifestyle - sticker on fridge",
+      "template": "A photorealistic lifestyle product photo of a die-cut vinyl sticker of a {breed} dog in {style_name} style applied to a white refrigerator door, next to a few other colorful stickers, warm kitchen lighting, realistic commercial product photography, no text overlay.",
+      "uses_style": true
+    },
+    {
+      "id": "testimonial_card",
+      "label": "Testimonial card base (add text after)",
+      "template": "A clean, bright product photo of a single die-cut vinyl sticker of a {breed} dog in {style_name} style, centered on a soft pastel background with plenty of empty negative space above and below the sticker for text overlay to be added later. Soft natural shadow beneath the sticker, glossy sticker finish, minimal and airy composition, e-commerce advertising style. No text, no graphics, no watermark.",
+      "uses_style": true
+    },
+    {
+      "id": "meme_knight",
+      "label": "Meme format - knight sticker",
+      "template": "A single die-cut vinyl sticker of a {breed} dog dressed as a medieval knight in a small suit of armor, bold cartoon illustration style, thick white sticker border, glossy finish, centered on a plain solid-color background (soft yellow or cream), simple and clean, product-sticker photography style. No text.",
+      "uses_style": false
+    },
+    {
+      "id": "carousel_cta_flatlay",
+      "label": "Carousel CTA - flat lay of multiple stickers",
+      "template": "A clean, minimal product flat-lay of 3-4 die-cut vinyl pet stickers in different styles arranged loosely on a soft cream background with visible negative space in the lower third for a price/CTA text overlay to be added later. Soft natural shadows, bright even lighting, e-commerce style. No text.",
+      "uses_style": false
+    },
+    {
+      "id": "howitworks_upload",
+      "label": "How it works - upload photo",
+      "template": "A photorealistic close-up of a hand holding a smartphone, screen showing a simple photo-upload interface with a dog photo thumbnail and an 'Upload' button, soft natural lighting, shallow depth of field, modern minimal UI on screen. No readable small text, keep UI elements simple and iconic.",
+      "uses_style": false
+    },
+    {
+      "id": "howitworks_preview",
+      "label": "How it works - preview & approve",
+      "template": "A clean UI mockup screen shown on a smartphone, displaying a single die-cut sticker preview of a {breed} dog in {style_name} style centered on the screen, with a simple checkmark icon and thumbs-up icon nearby suggesting approval. Soft modern app design, bright clean colors, no readable small text.",
+      "uses_style": true
+    },
+    {
+      "id": "howitworks_shipping",
+      "label": "How it works - print & ship",
+      "template": "A photorealistic flat-lay of a small kraft-paper shipping envelope, partially open, with 2-3 glossy die-cut pet stickers visible peeking out, on a clean wooden desk surface, soft natural light, warm and inviting commercial photography style. No text.",
+      "uses_style": false
+    },
+    {
+      "id": "occasion_gotcha_day",
+      "label": "Gift occasion - Gotcha Day",
+      "template": "A die-cut vinyl sticker of a {breed} dog in {style_name} style, with a small 'adopted' heart tag or bandana detail, centered on a warm cream background with a few small confetti or paw-print graphic accents, celebratory but minimal, glossy sticker finish, thick white border. No text.",
+      "uses_style": true
+    },
+    {
+      "id": "occasion_birthday",
+      "label": "Gift occasion - Birthday",
+      "template": "A die-cut vinyl sticker of a {breed} dog wearing a small party hat, in {style_name} style, thick white sticker border, glossy finish, centered on a soft pastel background with a couple of small balloon or confetti graphic accents. No text.",
+      "uses_style": true
+    },
+    {
+      "id": "occasion_holiday",
+      "label": "Gift occasion - Holiday",
+      "template": "A die-cut vinyl sticker of a {breed} dog wearing a small santa hat or holiday scarf, in {style_name} style, thick white sticker border, glossy finish, centered on a warm red-and-cream background with a few small pine-sprig accents. No text.",
+      "uses_style": true
+    },
+    {
+      "id": "occasion_just_because",
+      "label": "Gift occasion - Just Because",
+      "template": "A die-cut vinyl sticker of a {breed} dog in {style_name} style, thick white sticker border, glossy finish, centered on a soft warm cream background, simple and clean, everyday product-photography style. No text.",
+      "uses_style": true
+    }
+  ]
+}
