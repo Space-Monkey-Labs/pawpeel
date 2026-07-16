@@ -1,0 +1,5 @@
+set GEMINI_API_KEY=AQ.Ab8RN6JFPWXdNaFhVN7Xwor5t-tMnzuiaS6xHyFmiV5zUCuCLg
+
+cd C:\Users\rene\Desktop\Wealth\SpaceMonkeyLabs\GitHub\pawpeel\scripts\marketing
+
+.\.venv\Scripts\python.exe generate.py --pet-name "Milo" --breed "Golden Retriever" --coloring "golden fur and floppy ears"
