@@ -79,8 +79,10 @@ const CheckoutFlowInner = ({
   useEffect(() => {
     if (window.ttq && total) {
       window.ttq.track('InitiateCheckout', {
-        value: total,
-        currency: 'USD'
+        value: Number(total.toFixed(2)),
+        currency: 'USD',
+        content_id: 'custom_stickers',
+        content_type: 'product_group'
       });
     }
   }, [total]);
@@ -208,7 +210,7 @@ const CheckoutFlowInner = ({
 
     if (window.ttq) {
       window.ttq.track('CompletePayment', {
-        value: total,
+        value: Number(total.toFixed(2)),
         currency: 'USD',
         content_type: 'product',
         content_id: orderId,
