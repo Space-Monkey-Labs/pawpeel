@@ -85,6 +85,14 @@ const CheckoutFlowInner = ({
         content_type: 'product_group'
       });
     }
+    if (window.fbq && total) {
+      window.fbq('track', 'InitiateCheckout', {
+        value: Number(total.toFixed(2)),
+        currency: 'USD',
+        content_ids: ['custom_stickers'],
+        content_type: 'product_group'
+      });
+    }
   }, [total]);
 
   const stripe = useStripe();
@@ -215,6 +223,16 @@ const CheckoutFlowInner = ({
         content_type: 'product',
         content_id: orderId,
         quantity: items.reduce((sum, item) => sum + item.quantity, 0)
+      });
+    }
+
+    if (window.fbq) {
+      window.fbq('track', 'Purchase', {
+        value: Number(total.toFixed(2)),
+        currency: 'USD',
+        content_type: 'product',
+        content_ids: [orderId],
+        num_items: items.reduce((sum, item) => sum + item.quantity, 0)
       });
     }
 
