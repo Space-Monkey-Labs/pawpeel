@@ -76,6 +76,15 @@ const CheckoutFlowInner = ({
     email: ''
   })
   
+  useEffect(() => {
+    if (window.ttq && total) {
+      window.ttq.track('InitiateCheckout', {
+        value: total,
+        currency: 'USD'
+      });
+    }
+  }, [total]);
+
   const stripe = useStripe();
   const elements = useElements();
 
@@ -196,6 +205,16 @@ const CheckoutFlowInner = ({
       imageUrl: firebaseUrl,
       promoCode: appliedPromo
     })
+
+    if (window.ttq) {
+      window.ttq.track('CompletePayment', {
+        value: total,
+        currency: 'USD',
+        content_type: 'product',
+        content_id: orderId,
+        quantity: items.reduce((sum, item) => sum + item.quantity, 0)
+      });
+    }
 
     setIsProcessing(false)
     setOrderComplete(result)
