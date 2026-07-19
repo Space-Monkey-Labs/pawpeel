@@ -51,7 +51,7 @@ const RefundShippingPage = () => {
 
                         <h3 className="font-display font-black text-base text-slate-900 dark:text-white uppercase">4. Shipping Address Changes</h3>
                         <p>
-                            Because we print and ship quickly, please double-check your shipping address during checkout. Contact us immediately at official@pawpeel.com if you make an error; we cannot guarantee changes once processing begins.
+                            Because we print and ship quickly, please double-check your shipping address during checkout. Contact us immediately at official@updates.pawpeel.com if you make an error; we cannot guarantee changes once processing begins.
                         </p>
                     </div>
                 </div>
@@ -74,7 +74,7 @@ const RefundShippingPage = () => {
 
                         <h3 className="font-display font-black text-base text-slate-900 dark:text-white uppercase">2. Damaged or Defective Items</h3>
                         <p>
-                            If your stickers arrive damaged, cut incorrectly, or contain printing defects, we want to make it right! Send a photo of the stickers and your order number to official@pawpeel.com within 14 days of delivery. We will issue a free replacement print or a full refund.
+                            If your stickers arrive damaged, cut incorrectly, or contain printing defects, we want to make it right! Send a photo of the stickers and your order number to official@updates.pawpeel.com within 14 days of delivery. We will issue a free replacement print or a full refund.
                         </p>
 
                         <h3 className="font-display font-black text-base text-slate-900 dark:text-white uppercase">3. Order Cancellations</h3>

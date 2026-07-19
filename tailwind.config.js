@@ -8,7 +8,8 @@ export default {
   theme: {
     extend: {
       colors: {
-        primary: "#FF5722", // Saturated primary orange
+        primary: "#EF6D55", // Saturated primary coral/orange
+        "paw-brown": "#3E2A1B", // New brand brown
         secondary: "#FFC107", // Saturated amber/yellow
         accent: "#8BC34A", // Saturated green
         kawaii: "#E91E63", // Saturated pink/magenta

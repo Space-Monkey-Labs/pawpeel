@@ -49,7 +49,7 @@ const Footer = ({ onNavigate, onOpenContact }) => {
           <MessageCircle className="w-8 h-8" />
         </button>
         <a
-          href="mailto:official@pawpeel.com?subject=PawPeel%20Support"
+          href="mailto:official@updates.pawpeel.com?subject=PawPeel%20Support"
           className="w-14 h-14 bg-white dark:bg-slate-800 border-4 border-black rounded-2xl flex items-center justify-center hover:bg-secondary shadow-hard transition-all active:translate-y-1 active:shadow-none text-slate-900 dark:text-slate-100 cursor-pointer"
           title="Email Us"
         >

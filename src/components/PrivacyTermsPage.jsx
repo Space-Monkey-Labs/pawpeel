@@ -51,7 +51,7 @@ const PrivacyTermsPage = () => {
 
                         <h3 className="font-display font-black text-base text-slate-900 dark:text-white uppercase">5. Your Rights</h3>
                         <p>
-                            You have the right to request access to, correction of, or deletion of your personal information (such as your order history or address details) by contacting support at official@pawpeel.com.
+                            You have the right to request access to, correction of, or deletion of your personal information (such as your order history or address details) by contacting support at official@updates.pawpeel.com.
                         </p>
                     </div>
                 </div>

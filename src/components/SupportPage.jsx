@@ -37,8 +37,8 @@ const CONTACT_OPTIONS = [
         icon: <Mail className="w-7 h-7" />,
         title: 'Email Us',
         desc: 'We reply within 24 hours',
-        action: 'support@pawpeel.com',
-        href: 'mailto:support@pawpeel.com',
+        action: 'official@updates.pawpeel.com',
+        href: 'mailto:official@updates.pawpeel.com',
         bgClass: 'bg-primary',
     },
     {
@@ -157,7 +157,7 @@ const SupportPage = () => {
                 <h2 className="font-display font-black text-2xl text-slate-900 dark:text-white mb-2">Still need help?</h2>
                 <p className="text-slate-600 dark:text-slate-300 font-bold mb-6">Our team is happy to assist you with anything.</p>
                 <a
-                    href="mailto:support@pawpeel.com"
+                    href="mailto:official@updates.pawpeel.com"
                     className="inline-flex items-center gap-2 bg-primary text-white font-display font-black text-lg py-4 px-8 rounded-sticker border-4 border-black shadow-[6px_6px_0_0_#000] active:translate-y-2 active:shadow-none transition-all no-underline"
                 >
                     <Mail className="w-6 h-6" />

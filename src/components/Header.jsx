@@ -12,10 +12,10 @@ const Header = ({ darkMode, toggleDarkMode, onLogoClick, onNavigate, currentPage
     <header className="fixed top-0 w-full z-50 bg-white dark:bg-black border-b-4 border-black transition-colors duration-300">
       <div className="max-w-6xl mx-auto px-6 h-18 flex items-center justify-between py-2">
         <button onClick={onLogoClick} className="flex items-center gap-2 cursor-pointer bg-transparent border-none p-0">
-          <div className="w-10 h-10 bg-secondary rounded-xl border-4 border-black flex items-center justify-center -rotate-6">
-            <span className="material-symbols-rounded text-2xl text-black font-display font-bold">🐾</span>
-          </div>
-          <span className="font-display text-2xl font-black tracking-tight text-primary">PawPeel</span>
+          <img src="/images/logo-icon.png" alt="PawPeel Logo" className="w-12 h-12 -rotate-6 drop-shadow-md" />
+          <span className="font-display text-2xl font-black tracking-tight">
+            <span className="text-paw-brown">Paw</span><span className="text-primary">Peel</span>
+          </span>
         </button>
 
         <div className="flex items-center gap-6">
