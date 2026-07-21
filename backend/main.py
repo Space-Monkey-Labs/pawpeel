@@ -349,6 +349,11 @@ async def fulfill_order(order_id: str, data: dict, total_amount: float):
                 </p>
             </div>
             <div style="text-align: center; margin-top: 20px; color: #94a3b8; font-size: 12px; font-weight: bold;">
+                <div style="margin-bottom: 10px;">
+                    <a href="https://www.tiktok.com/@pawpeel" style="color: #94a3b8; text-decoration: none; margin: 0 10px;">TikTok</a> |
+                    <a href="https://www.facebook.com/profile.php?id=61591732273791" style="color: #94a3b8; text-decoration: none; margin: 0 10px;">Facebook</a> |
+                    <a href="https://www.instagram.com/pawpeelstickers/" style="color: #94a3b8; text-decoration: none; margin: 0 10px;">Instagram</a>
+                </div>
                 <p>© 2026 PawPeel. All rights reserved. Keep Pawsing!</p>
             </div>
         </div>
@@ -834,6 +839,11 @@ async def update_order_status(
                         </p>
                     </div>
                     <div style="text-align: center; margin-top: 20px; color: #94a3b8; font-size: 12px; font-weight: bold;">
+                        <div style="margin-bottom: 10px;">
+                            <a href="https://www.tiktok.com/@pawpeel" style="color: #94a3b8; text-decoration: none; margin: 0 10px;">TikTok</a> |
+                            <a href="https://www.facebook.com/profile.php?id=61591732273791" style="color: #94a3b8; text-decoration: none; margin: 0 10px;">Facebook</a> |
+                            <a href="https://www.instagram.com/pawpeelstickers/" style="color: #94a3b8; text-decoration: none; margin: 0 10px;">Instagram</a>
+                        </div>
                         <p>© 2026 PawPeel. All rights reserved. Keep Pawsing!</p>
                     </div>
                 </div>

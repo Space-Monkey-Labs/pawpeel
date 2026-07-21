@@ -270,6 +270,7 @@ const CheckoutFlowInner = ({
         </h2>
         <p className="text-xl text-slate-600 dark:text-slate-300 font-medium max-w-md mx-auto">
           Thank you for your order, {shippingDetails.fullName.split(' ')[0]}! We've sent a confirmation email to {shippingDetails.email}.
+          <br /><span className="text-sm opacity-80">(Please also check your spam folder just in case!)</span>
         </p>
         <div className="bg-slate-100 dark:bg-slate-800 p-6 rounded-xl border-dashed border-4 border-slate-300 dark:border-slate-600 inline-block mt-4">
           <p className="text-sm font-bold text-slate-500 uppercase tracking-widest mb-1">Order Number</p>
@@ -457,7 +458,7 @@ const CheckoutFlowInner = ({
                   className={`flex sm:flex-col items-center justify-between sm:justify-center p-3 rounded-xl border-4 transition-all cursor-pointer ${totalQuantity === 2 ? 'border-black bg-white dark:bg-slate-700 shadow-hard -translate-y-1' : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:border-black hover:-translate-y-1'}`}
                 >
                   <span className="font-display font-black text-lg text-slate-900 dark:text-white">2 Pack</span>
-                  <span className="text-xs font-bold text-green-600 dark:text-green-400 sm:mt-1">Save 5%</span>
+                  <span className="text-xs font-bold text-green-600 dark:text-green-400 sm:mt-1">Save 10%</span>
                 </button>
                 <button 
                   onClick={() => {
@@ -581,9 +582,20 @@ const CheckoutFlowInner = ({
 
           {/* Shipping Method */}
           <div>
-            <div className="flex items-center space-x-2 mb-4">
-              <Truck className="w-6 h-6 text-slate-900 dark:text-white" />
-              <h3 className="text-xl font-display font-black text-slate-900 dark:text-white uppercase">Shipping</h3>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-4 gap-2">
+              <div className="flex items-center space-x-2">
+                <Truck className="w-6 h-6 text-slate-900 dark:text-white" />
+                <h3 className="text-xl font-display font-black text-slate-900 dark:text-white uppercase">Shipping</h3>
+              </div>
+              {subtotal < 15 ? (
+                <div className="text-sm font-bold text-amber-600 dark:text-amber-500 bg-amber-50 dark:bg-amber-900/30 px-3 py-1.5 rounded-lg border-2 border-amber-200 dark:border-amber-800">
+                  Add ${(15 - subtotal).toFixed(2)} more for <span className="uppercase text-amber-700 dark:text-amber-400 font-black">Free Standard Shipping!</span>
+                </div>
+              ) : (
+                <div className="text-sm font-bold text-green-600 dark:text-green-400 bg-green-50 dark:bg-green-900/30 px-3 py-1.5 rounded-lg border-2 border-green-200 dark:border-green-800">
+                  You qualify for <span className="uppercase text-green-700 dark:text-green-300 font-black">Free Standard Shipping! 🎉</span>
+                </div>
+              )}
             </div>
             <div className="space-y-3">
               {shippingOptions.map((shippingOption) => (
@@ -608,7 +620,9 @@ const CheckoutFlowInner = ({
                         <div className="text-sm font-medium text-slate-500">{shippingOption.time}</div>
                       </div>
                     </div>
-                    <div className="text-sm font-black text-slate-900 dark:text-white">${shippingOption.price.toFixed(2)}</div>
+                    <div className="text-sm font-black text-slate-900 dark:text-white">
+                      {shippingOption.price === 0 ? <span className="text-green-600 dark:text-green-400">FREE</span> : `$${shippingOption.price.toFixed(2)}`}
+                    </div>
                   </div>
                 </button>
               ))}
@@ -678,7 +692,7 @@ const CheckoutFlowInner = ({
               </div>
               <div className="flex justify-between font-bold text-slate-700">
                 <span>Shipping</span>
-                <span>${shippingPrice.toFixed(2)}</span>
+                <span>{shippingPrice === 0 ? <span className="text-green-600 font-black">FREE</span> : `$${shippingPrice.toFixed(2)}`}</span>
               </div>
               {isPromoApplied && (
                 <div className="flex justify-between font-bold text-green-700">
@@ -809,22 +823,15 @@ const CheckoutFlow = (props) => {
     { id: 'large', name: 'Large', size: '5.5" × 5.5"', price: 11.99 }
   ]
 
-  const shippingOptions = [
-    { id: 'standard', name: 'Standard', time: '5-7 business days', price: 4.29 },
-    { id: 'express', name: 'Express', time: '2-3 business days', price: 7.99 },
-    { id: 'overnight', name: 'Overnight', time: 'Next business day', price: 15.99 }
-  ]
-
   const getDiscountPercent = (qty) => {
     if (qty >= 10) return 0.35;
     if (qty >= 5) return 0.25;
     if (qty >= 3) return 0.15;
-    if (qty >= 2) return 0.05;
+    if (qty >= 2) return 0.10;
     return 0;
   }
 
   const totalQuantity = quantities.small + quantities.medium + quantities.large
-  const shippingPrice = shippingOptions.find(s => s.id === shipping)?.price || 4.29
   
   const discountPercent = getDiscountPercent(totalQuantity)
   const subtotalBeforeDiscount = 
@@ -833,6 +840,13 @@ const CheckoutFlow = (props) => {
     (quantities.large * 11.99)
   const discountAmount = subtotalBeforeDiscount * discountPercent
   const subtotal = subtotalBeforeDiscount - discountAmount
+
+  const shippingOptions = [
+    { id: 'standard', name: 'Standard', time: '5-7 business days', price: subtotal >= 15 ? 0 : 4.29 },
+    { id: 'express', name: 'Express', time: '2-3 business days', price: 7.99 },
+    { id: 'overnight', name: 'Overnight', time: 'Next business day', price: 15.99 }
+  ]
+  const shippingPrice = shippingOptions.find(s => s.id === shipping)?.price ?? (subtotal >= 15 ? 0 : 4.29)
   
   const [promoCodeInput, setPromoCodeInput] = useState('')
   const [appliedPromo, setAppliedPromo] = useState('')

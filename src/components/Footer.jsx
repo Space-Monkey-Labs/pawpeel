@@ -58,6 +58,14 @@ const Footer = ({ onNavigate, onOpenContact }) => {
       </div>
 
       <div className="flex flex-wrap justify-center gap-x-6 gap-y-3 mb-6 text-sm font-black uppercase text-slate-500 dark:text-slate-400">
+        <a href="https://www.tiktok.com/@pawpeel" target="_blank" rel="noopener noreferrer" className="hover:text-primary transition-colors">TikTok</a>
+        <span>•</span>
+        <a href="https://www.facebook.com/profile.php?id=61591732273791" target="_blank" rel="noopener noreferrer" className="hover:text-primary transition-colors">Facebook</a>
+        <span>•</span>
+        <a href="https://www.instagram.com/pawpeelstickers/" target="_blank" rel="noopener noreferrer" className="hover:text-primary transition-colors">Instagram</a>
+      </div>
+
+      <div className="flex flex-wrap justify-center gap-x-6 gap-y-3 mb-6 text-sm font-black uppercase text-slate-500 dark:text-slate-400">
         <button
           onClick={() => onNavigate?.('privacy-terms')}
           className="hover:text-primary transition-colors cursor-pointer bg-transparent border-none p-0 font-display font-black text-sm uppercase tracking-wide"
