@@ -76,8 +76,34 @@ const CheckoutFlowInner = ({
     email: ''
   })
   
+  const getAdvancedMatchingData = (details) => {
+    if (!details) return {};
+    const nameParts = (details.fullName || '').trim().split(/\s+/);
+    const fn = nameParts[0]?.toLowerCase() || '';
+    const ln = nameParts.slice(1).join(' ')?.toLowerCase() || '';
+    const em = (details.email || '').trim().toLowerCase();
+    const ct = (details.city || '').trim().toLowerCase().replace(/\s+/g, '');
+    const st = (details.state || '').trim().toLowerCase();
+    const zp = (details.zip || '').trim().toLowerCase();
+
+    const userData = {};
+    if (em) userData.em = em;
+    if (fn) userData.fn = fn;
+    if (ln) userData.ln = ln;
+    if (ct) userData.ct = ct;
+    if (st) userData.st = st;
+    if (zp) userData.zp = zp;
+    return userData;
+  };
+
   useEffect(() => {
+    const userData = getAdvancedMatchingData(shippingDetails);
     if (window.ttq && total) {
+      if (shippingDetails.email) {
+        window.ttq.identify({
+          email: shippingDetails.email.trim().toLowerCase()
+        });
+      }
       window.ttq.track('InitiateCheckout', {
         value: Number(total.toFixed(2)),
         currency: 'USD',
@@ -86,6 +112,9 @@ const CheckoutFlowInner = ({
       });
     }
     if (window.fbq && total) {
+      if (Object.keys(userData).length > 0) {
+        window.fbq('init', '1314776403753236', userData);
+      }
       window.fbq('track', 'InitiateCheckout', {
         value: Number(total.toFixed(2)),
         currency: 'USD',
@@ -216,7 +245,15 @@ const CheckoutFlowInner = ({
       promoCode: appliedPromo
     })
 
+    const userData = getAdvancedMatchingData(shippingDetails);
+
     if (window.ttq) {
+      if (shippingDetails.email) {
+        window.ttq.identify({
+          email: shippingDetails.email.trim().toLowerCase(),
+          external_id: orderId
+        });
+      }
       window.ttq.track('CompletePayment', {
         value: Number(total.toFixed(2)),
         currency: 'USD',
@@ -227,6 +264,9 @@ const CheckoutFlowInner = ({
     }
 
     if (window.fbq) {
+      if (Object.keys(userData).length > 0) {
+        window.fbq('init', '1314776403753236', userData);
+      }
       window.fbq('track', 'Purchase', {
         value: Number(total.toFixed(2)),
         currency: 'USD',
