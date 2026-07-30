@@ -203,6 +203,9 @@ async def fulfill_order(order_id: str, data: dict, total_amount: float):
                 "items": items_list,
                 "total": total_amount,
                 "imageUrl": data.get("imageUrl"),
+                "promoCode": data.get("promoCode"),
+                "referralSource": data.get("referralSource"),
+                "utmData": data.get("utmData"),
                 "status": "pending",
                 "createdAt": firestore.SERVER_TIMESTAMP
             })
@@ -411,6 +414,9 @@ async def create_payment_intent(payload: dict):
         amount = int(total * 100)
         order_id = f"ORD-{random.randint(10000, 99999)}"
         
+        referral_source = payload.get("referralSource") or ""
+        utm_data = json.dumps(payload.get("utmData") or {})
+        
         # Serialize fields for Stripe metadata (which requires flat string key-value pairs)
         metadata = {
             "orderId": order_id,
@@ -424,7 +430,9 @@ async def create_payment_intent(payload: dict):
             "shipping_state": shipping.get("state", ""),
             "shipping_zip": shipping.get("zip", ""),
             "items": json.dumps(items),
-            "promoCode": promo_code
+            "promoCode": promo_code,
+            "referralSource": str(referral_source),
+            "utmData": utm_data
         }
         
         if not stripe.api_key or stripe.api_key == "sk_test_...":

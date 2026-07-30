@@ -6,6 +6,8 @@ import Confetti from 'react-confetti'
 import { Elements, PaymentElement, useStripe, useElements } from '@stripe/react-stripe-js';
 import { loadStripe } from '@stripe/stripe-js';
 import { getApiUrl } from '../services/apiConfig';
+import { getTrackingData, getPromoDiscountRate } from '../utils/tracking';
+
 
 let cachedStripePromise = null;
 
@@ -185,6 +187,7 @@ const CheckoutFlowInner = ({
     // Call backend to create the PaymentIntent (this generates ORD-xxxxx and clientSecret)
     let clientSecret = '';
     let orderId = '';
+    const trackingData = getTrackingData();
     try {
       const response = await fetch(getApiUrl('/create-payment-intent'), {
         method: "POST",
@@ -194,7 +197,9 @@ const CheckoutFlowInner = ({
           shipping: shippingDetails,
           items: items,
           imageUrl: firebaseUrl,
-          promoCode: appliedPromo
+          promoCode: appliedPromo,
+          referralSource: trackingData.referralSource || null,
+          utmData: trackingData.utmData || null
         })
       });
 
@@ -242,7 +247,9 @@ const CheckoutFlowInner = ({
       shipping: shippingDetails,
       total: total,
       imageUrl: firebaseUrl,
-      promoCode: appliedPromo
+      promoCode: appliedPromo,
+      referralSource: trackingData.referralSource || null,
+      utmData: trackingData.utmData || null
     })
 
     const userData = getAdvancedMatchingData(shippingDetails);
@@ -686,7 +693,8 @@ const CheckoutFlowInner = ({
                   type="button"
                   onClick={() => {
                     const code = promoCodeInput.trim().toUpperCase();
-                    if (code === 'PAWTEST') {
+                    const rate = getPromoDiscountRate(code);
+                    if (code === 'PAWTEST' || rate > 0) {
                       setAppliedPromo(code);
                       setPromoError('');
                     } else if (code) {
@@ -717,7 +725,11 @@ const CheckoutFlowInner = ({
               <p className="text-red-500 font-bold text-sm mt-2">{promoError}</p>
             )}
             {isPromoApplied && (
-              <p className="text-green-600 font-bold text-sm mt-2">Promo code applied: $0.50 test pricing active!</p>
+              <p className="text-green-600 font-bold text-sm mt-2">
+                {appliedPromo.toUpperCase() === 'PAWTEST'
+                  ? 'Promo code applied: $0.50 test pricing active!'
+                  : `Promo code ${appliedPromo.toUpperCase()} applied (${Math.round(getPromoDiscountRate(appliedPromo) * 100)}% discount)!`}
+              </p>
             )}
           </div>
 
@@ -736,8 +748,15 @@ const CheckoutFlowInner = ({
               </div>
               {isPromoApplied && (
                 <div className="flex justify-between font-bold text-green-700">
-                  <span>Promo Code (PAWTEST)</span>
-                  <span>-${((subtotal + shippingPrice) - 0.50).toFixed(2)}</span>
+                  <span>
+                    Promo Code ({appliedPromo.toUpperCase()}
+                    {appliedPromo.toUpperCase() === 'PAWTEST' ? '' : ` - ${Math.round(getPromoDiscountRate(appliedPromo) * 100)}% OFF`})
+                  </span>
+                  <span>
+                    -${(appliedPromo.toUpperCase() === 'PAWTEST' 
+                      ? ((subtotal + shippingPrice) - 0.50) 
+                      : (subtotal * getPromoDiscountRate(appliedPromo))).toFixed(2)}
+                  </span>
                 </div>
               )}
               <div className="border-t-2 border-black pt-4 flex justify-between text-2xl sm:text-3xl font-display font-black text-slate-900 mt-4">
@@ -888,12 +907,25 @@ const CheckoutFlow = (props) => {
   ]
   const shippingPrice = shippingOptions.find(s => s.id === shipping)?.price ?? (subtotal >= 15 ? 0 : 4.29)
   
-  const [promoCodeInput, setPromoCodeInput] = useState('')
-  const [appliedPromo, setAppliedPromo] = useState('')
+  const [promoCodeInput, setPromoCodeInput] = useState(() => {
+    const tracking = getTrackingData();
+    return tracking.appliedPromo || '';
+  })
+  const [appliedPromo, setAppliedPromo] = useState(() => {
+    const tracking = getTrackingData();
+    return tracking.appliedPromo || '';
+  })
   const [promoError, setPromoError] = useState('')
   
-  const isPromoApplied = appliedPromo.toUpperCase() === 'PAWTEST'
-  const total = isPromoApplied ? 0.50 : (subtotal + shippingPrice)
+  const isTestPromo = appliedPromo.toUpperCase() === 'PAWTEST'
+  const promoDiscountRate = getPromoDiscountRate(appliedPromo)
+  const isPromoApplied = isTestPromo || (appliedPromo !== '' && promoDiscountRate > 0)
+
+  const promoDiscountAmount = isTestPromo
+    ? Math.max(0, (subtotal + shippingPrice) - 0.50)
+    : (subtotal * promoDiscountRate);
+
+  const total = Math.max(0, isTestPromo ? 0.50 : (subtotal - promoDiscountAmount + shippingPrice))
 
   const options = useMemo(() => ({
     mode: 'payment',

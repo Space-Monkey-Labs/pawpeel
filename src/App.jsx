@@ -14,6 +14,8 @@ import Footer from './components/Footer'
 import ContactModal from './components/ContactModal'
 import { Heart, Star, Sparkles, Loader2, Check } from 'lucide-react'
 
+import { initUrlTracking } from './utils/tracking'
+
 // Lazy load LandingPage
 const LandingPage = lazy(() => import('./components/LandingPage'))
 
@@ -33,9 +35,18 @@ function App() {
   })
   const [petInfo, setPetInfo] = useState({ petType: 'dog' })
   const [showContactModal, setShowContactModal] = useState(false)
+  const [promoBanner, setPromoBanner] = useState(null)
 
   // Lifted Dark Mode State
   const [darkMode, setDarkMode] = useState(false);
+
+  useEffect(() => {
+    const trackingInfo = initUrlTracking();
+    if (trackingInfo.appliedPromo) {
+      const refText = trackingInfo.referralSource ? ` from @${trackingInfo.referralSource}` : '';
+      setPromoBanner(`15% Influencer Discount Auto-Applied${refText}! Code: ${trackingInfo.appliedPromo}`);
+    }
+  }, []);
 
   useEffect(() => {
     if (darkMode) {
@@ -135,6 +146,23 @@ function App() {
     )
   }
 
+  const renderPromoBanner = () => {
+    if (!promoBanner) return null;
+    return (
+      <div className="bg-gradient-to-r from-primary via-secondary to-kawaii text-slate-900 font-display font-black text-xs sm:text-sm py-2.5 px-4 text-center border-b-4 border-black flex items-center justify-center gap-2 relative z-50 shadow-md">
+        <Sparkles className="w-4 h-4 fill-amber-300 text-black animate-spin" />
+        <span>{promoBanner}</span>
+        <button 
+          onClick={() => setPromoBanner(null)}
+          className="ml-3 bg-black text-white hover:bg-slate-800 rounded-full w-5 h-5 flex items-center justify-center text-xs font-bold transition-colors"
+          title="Dismiss notification"
+        >
+          ✕
+        </button>
+      </div>
+    );
+  };
+
   // Landing page
   if (showLanding && currentPage === 'home') {
     return (
@@ -144,8 +172,9 @@ function App() {
         </div>
       }>
         <div className="min-h-screen flex flex-col justify-between">
+          {renderPromoBanner()}
           <LandingPage onStart={startCreating} darkMode={darkMode} toggleDarkMode={toggleDarkMode} onNavigate={navigate} />
-          <Footer onNavigate={navigate} onOpenContact={() => setShowContactModal(true)} />
+          <Footer onNavigate={navigate} onOpenContact={() => setShowContactModal(false)} />
         </div>
         {showContactModal && <ContactModal onClose={() => setShowContactModal(false)} />}
       </Suspense>
@@ -177,6 +206,8 @@ function App() {
   return (
     <div className="min-h-screen bg-background-light text-slate-900 dark:text-slate-100 font-sans transition-colors duration-300 relative flex flex-col justify-between">
       <div className="fixed inset-0 bg-grid pointer-events-none z-0"></div>
+
+      {renderPromoBanner()}
 
       <Header
         darkMode={darkMode}
