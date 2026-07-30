@@ -601,6 +601,20 @@ const AdminDashboard = ({ onBack }) => {
                     <td className="p-4">
                       <div className="font-bold">{order.shipping.fullName}</div>
                       <div className="text-xs text-slate-500">{order.shipping.email}</div>
+                      {(order.referralSource || order.promoCode) && (
+                        <div className="mt-1 flex flex-wrap gap-1">
+                          {order.referralSource && (
+                            <span className="bg-purple-100 text-purple-800 text-[10px] font-black px-1.5 py-0.5 rounded border border-purple-800">
+                              Ref: @{order.referralSource}
+                            </span>
+                          )}
+                          {order.promoCode && (
+                            <span className="bg-green-100 text-green-800 text-[10px] font-black px-1.5 py-0.5 rounded border border-green-800">
+                              Code: {order.promoCode}
+                            </span>
+                          )}
+                        </div>
+                      )}
                     </td>
                     <td className="p-4 font-bold text-sm">
                       {order.items.map((item, idx) => (
@@ -700,6 +714,20 @@ const AdminDashboard = ({ onBack }) => {
                     <span>Total Paid:</span>
                     <span>${selectedOrder.total.toFixed(2)}</span>
                   </div>
+                  {(selectedOrder.referralSource || selectedOrder.promoCode) && (
+                    <div className="mt-3 p-3 bg-slate-100 dark:bg-slate-700 rounded-lg border-2 border-black space-y-1 text-xs font-bold">
+                      {selectedOrder.referralSource && (
+                        <p className="text-purple-700 dark:text-purple-300">
+                          🔗 Influencer Referral: <span className="font-black">@{selectedOrder.referralSource}</span>
+                        </p>
+                      )}
+                      {selectedOrder.promoCode && (
+                        <p className="text-emerald-700 dark:text-emerald-300">
+                          🎟️ Promo Code Applied: <span className="font-black">{selectedOrder.promoCode}</span>
+                        </p>
+                      )}
+                    </div>
+                  )}
                 </div>
 
                 <div>

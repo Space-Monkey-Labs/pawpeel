@@ -253,12 +253,24 @@ async def fulfill_order(order_id: str, data: dict, total_amount: float):
                 pass
         items_str = "\n".join([f"- {item.get('quantity', 1)}x {item.get('size', 'medium')} sticker" for item in items_list])
         
+        promo_code = data.get("promoCode", "")
+        ref_source = data.get("referralSource", "")
+        
+        promo_info = []
+        if ref_source:
+            promo_info.append(f"🔗 *Influencer Link:* @{ref_source}")
+        if promo_code:
+            promo_info.append(f"🎟️ *Promo Code:* `{promo_code}`")
+            
+        promo_str = "\n".join(promo_info) + "\n\n" if promo_info else ""
+
         text = (
             f"🛍️ *New PawPeel Order!* ({order_id})\n\n"
             f"👤 *Customer:* {shipping_name}\n"
             f"✉️ *Email:* {shipping_email}\n"
             f"📍 *Shipping:* {shipping_addr}\n\n"
             f"📦 *Items:*\n{items_str}\n\n"
+            f"{promo_str}"
             f"💰 *Total:* ${total_amount:.2f}"
         )
         try:
