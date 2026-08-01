@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Heart, Star, Sparkles, MessageCircle, Mail, Share2, PlusCircle, Check, Droplets, Sun, Moon, Copy, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Heart, Star, Sparkles, MessageCircle, Mail, Share2, PlusCircle, Check, Droplets, Sun, Moon, Copy, ChevronLeft, ChevronRight, ShieldCheck } from 'lucide-react';
 
 const STYLE_CARDS = [
   {
@@ -269,12 +269,18 @@ const LandingPage = ({ onStart, darkMode, toggleDarkMode, onNavigate }) => {
           <p className="mt-4 text-slate-700 dark:text-slate-300 text-xs font-black uppercase tracking-wide">
             From $7.99 · Free shipping over $15 · See it before you pay
           </p>
-          <div className="mt-6 flex flex-wrap items-center justify-center gap-4 text-slate-900 dark:text-slate-100 text-xs font-black uppercase">
+          <div className="mt-6 flex flex-wrap items-center justify-center gap-3 text-slate-900 dark:text-slate-100 text-xs font-black uppercase">
             <span className="flex items-center gap-1 bg-white dark:bg-slate-800 px-4 py-2 border-4 border-black rounded-full">
-              <Check className="w-4 h-4" /> Glossy Vinyl
+              <ShieldCheck className="w-4 h-4" /> Lasts 4+ Years
             </span>
             <span className="flex items-center gap-1 bg-white dark:bg-slate-800 px-4 py-2 border-4 border-black rounded-full">
-              <Droplets className="w-4 h-4" /> Waterproof
+              <Droplets className="w-4 h-4" /> Weatherproof
+            </span>
+            <span className="flex items-center gap-1 bg-white dark:bg-slate-800 px-4 py-2 border-4 border-black rounded-full">
+              <Sun className="w-4 h-4" /> Fade &amp; UV Proof
+            </span>
+            <span className="flex items-center gap-1 bg-white dark:bg-slate-800 px-4 py-2 border-4 border-black rounded-full">
+              <Check className="w-4 h-4" /> Peels Clean
             </span>
           </div>
         </section>

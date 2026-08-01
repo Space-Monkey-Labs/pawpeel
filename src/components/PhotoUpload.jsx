@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react'
-import { Upload, Camera, Image as ImageIcon, X, Sparkles, Dog, Cat, ChevronDown, ChevronUp } from 'lucide-react'
+import { Upload, Image as ImageIcon, X, Sparkles, Dog, Cat, ChevronDown, ChevronUp } from 'lucide-react'
 
 
 
@@ -70,7 +70,7 @@ const PhotoUpload = ({ onNext, uploadedImage, setUploadedImage, petInfo, setPetI
         Upload Your Photo
       </h2>
       <p className="text-slate-600 dark:text-slate-300 mb-8 font-medium text-lg">
-        Choose your pet's cutest moment to turn into a custom sticker
+        Clear, well-lit, front-facing photos make the best stickers. Phone pics work great.
       </p>
 
       {error && (
@@ -103,21 +103,16 @@ const PhotoUpload = ({ onNext, uploadedImage, setUploadedImage, petInfo, setPetI
                 Drop your photo here
               </h3>
               <p className="text-slate-500 dark:text-slate-400 mb-6 font-medium">
-                or click to browse from your device
+                or browse from your device
               </p>
 
-              <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
+              <div className="flex items-center justify-center">
                 <button
                   onClick={() => fileInputRef.current?.click()}
                   className="btn-primary flex items-center gap-2 px-6 py-3 text-lg"
                 >
                   <ImageIcon className="w-5 h-5" />
-                  Choose File
-                </button>
-
-                <button className="btn-secondary flex items-center gap-2 px-6 py-3 text-lg">
-                  <Camera className="w-5 h-5" />
-                  Take Photo
+                  Choose Photo
                 </button>
               </div>
             </div>
@@ -213,7 +208,7 @@ const PhotoUpload = ({ onNext, uploadedImage, setUploadedImage, petInfo, setPetI
               onClick={() => fileInputRef.current?.click()}
               className="btn-secondary text-lg px-6"
             >
-              Choose Different
+              Use a Different Photo
             </button>
 
             <button
@@ -221,7 +216,7 @@ const PhotoUpload = ({ onNext, uploadedImage, setUploadedImage, petInfo, setPetI
               className="btn-primary text-lg px-8 flex items-center gap-2"
             >
               <Sparkles className="w-5 h-5" />
-              Continue to Styles
+              Pick a Style
             </button>
           </div>
 
@@ -238,6 +233,7 @@ const PhotoUpload = ({ onNext, uploadedImage, setUploadedImage, petInfo, setPetI
       <div className="mt-8 flex flex-wrap justify-center gap-4 text-xs font-bold uppercase tracking-wide text-slate-400">
         <span className="bg-slate-100 dark:bg-slate-700 px-3 py-1 rounded-full">JPG, PNG, WEBP</span>
         <span className="bg-slate-100 dark:bg-slate-700 px-3 py-1 rounded-full">Max 10MB</span>
+        <span className="bg-slate-100 dark:bg-slate-700 px-3 py-1 rounded-full">Free preview &mdash; pay later</span>
       </div>
     </div>
   )
