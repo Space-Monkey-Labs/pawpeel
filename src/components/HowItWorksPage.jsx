@@ -4,8 +4,8 @@ import { Camera, Palette, Package, Sparkles, ArrowRight, CheckCircle2, PlusCircl
 const STEPS = [
     {
         number: 1,
-        title: 'Snap it!',
-        subtitle: 'Upload your photo',
+        title: 'Upload a photo',
+        subtitle: 'Any clear photo works',
         desc: 'Take a clear, well-lit photo of your pet. Front-facing shots work best! We support JPG, PNG, and WEBP up to 10MB.',
         icon: <Camera className="w-8 h-8" />,
         bgClass: 'bg-accent',
@@ -14,23 +14,23 @@ const STEPS = [
     },
     {
         number: 2,
-        title: 'Style it!',
-        subtitle: 'Choose your look',
-        desc: 'Pick from our curated styles — Kawaii, Cartoon, Minimal, or Line Art. Our AI transforms your photo into a sticker-ready masterpiece.',
+        title: 'Pick your style',
+        subtitle: 'See it before you pay',
+        desc: 'Choose from Kawaii, Cartoon, Tactical, Hypebeast, Royalty, Astronaut, and Cozy Camper. You see the finished sticker before you order.',
         icon: <Palette className="w-8 h-8" />,
         bgClass: 'bg-primary',
         rotateClass: '-rotate-3',
-        tips: ['Kawaii for cute vibes', 'Cartoon for bold colors', 'Minimal for clean looks']
+        tips: ['Kawaii for cute vibes', 'Hypebeast for bold colors', 'Tactical for a clean look']
     },
     {
         number: 3,
-        title: 'Sticker it!',
-        subtitle: 'Get your stickers',
+        title: 'We mail them',
+        subtitle: 'Real vinyl, at your door',
         desc: 'Customize size, rotation, and outline. Then order premium vinyl stickers shipped straight to your door. Waterproof and scratch-resistant!',
         icon: <Package className="w-8 h-8" />,
         bgClass: 'bg-kawaii',
         rotateClass: 'rotate-6',
-        tips: ['Premium vinyl material', 'Waterproof & durable', 'Ships in 3-5 days']
+        tips: ['Premium vinyl material', 'Waterproof & durable', 'Standard shipping 5-7 business days']
     }
 ];
 
@@ -45,11 +45,11 @@ const FAQS = [
     },
     {
         q: 'Can I try different styles on the same photo?',
-        a: 'Absolutely! You can switch between all four styles (Kawaii, Cartoon, Minimal, Line Art) before placing your order.'
+        a: 'Absolutely! You can switch between every style — Kawaii, Cartoon, Tactical, Hypebeast, Royalty, Astronaut, and Cozy Camper — before placing your order.'
     },
     {
         q: 'What size are the stickers?',
-        a: 'We offer small (2"), medium (3"), and large (4") sizes. All stickers are die-cut to the shape of your pet.'
+        a: 'We offer small (3" × 3"), medium (4" × 4"), and large (5.5" × 5.5") sizes. All stickers are die-cut to the shape of your pet.'
     }
 ];
 
@@ -65,7 +65,7 @@ const HowItWorksPage = ({ onStart }) => {
                     How It <span className="bg-primary text-white px-3 py-1 border-4 border-black inline-block rotate-2 shadow-hard">Works</span>
                 </h1>
                 <p className="text-lg text-slate-600 dark:text-slate-300 font-bold max-w-xl mx-auto">
-                    Three easy steps to turn your fur baby into a vinyl masterpiece.
+                    Three steps from one photo to real vinyl stickers in your mailbox.
                 </p>
             </div>
 

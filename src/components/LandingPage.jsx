@@ -87,7 +87,7 @@ const REVIEWS = [
     img: '/images/sarah-milo.png',
     stars: 5,
     text: '"I ordered the Kawaii stickers of my cat, Milo. The quality is unreal! They look so good on my bottle."',
-    tag: 'HAPPY CUSTOMER!',
+    tag: 'MILO APPROVED 🐱',
     tagColor: 'bg-secondary',
     rotate: '-rotate-1',
   },
@@ -141,24 +141,24 @@ const REVIEWS = [
 const STEPS = [
   {
     number: 1,
-    title: 'Snap it!',
-    desc: 'Clear photos make the best stickers.',
+    title: 'Upload a photo',
+    desc: 'Any clear photo works. Phone pics are perfect.',
     bgClass: 'bg-accent',
     rotateClass: 'rotate-6',
     textClass: 'text-slate-900'
   },
   {
     number: 2,
-    title: 'Style it!',
-    desc: 'Pick a palette and watch the magic.',
+    title: 'Pick your style',
+    desc: 'Kawaii, Tactical, Hypebeast and more. See it before you pay.',
     bgClass: 'bg-primary',
     rotateClass: '-rotate-6',
     textClass: 'text-white'
   },
   {
     number: 3,
-    title: 'Sticker it!',
-    desc: 'Get physical stickers by mail.',
+    title: 'We mail them',
+    desc: 'Printed on glossy waterproof vinyl, shipped to your door.',
     bgClass: 'bg-kawaii',
     rotateClass: 'rotate-12',
     textClass: 'text-white'
@@ -248,10 +248,10 @@ const LandingPage = ({ onStart, darkMode, toggleDarkMode, onNavigate }) => {
             </div>
           </div>
           <h1 className="font-display text-5xl leading-[1.05] mb-6 font-black tracking-tight text-slate-900 dark:text-white">
-            Turn your pets into <span className="bg-secondary px-2 py-1 border-4 border-black inline-block -rotate-2 shadow-hard text-slate-900">stickers!</span>
+            Your pet. On <span className="bg-secondary px-2 py-1 border-4 border-black inline-block -rotate-2 shadow-hard text-slate-900">everything.</span>
           </h1>
           <p className="text-slate-700 dark:text-slate-300 text-lg mb-10 font-bold px-4 leading-snug">
-            Upload your fur baby and watch them turn into a custom vinyl masterpiece.
+            Upload one photo. We turn it into glossy, waterproof vinyl and mail it to you.
           </p>
           <div className="relative inline-block w-full">
             <div className="absolute -top-4 -right-2 z-10 rotate-12">
@@ -263,10 +263,13 @@ const LandingPage = ({ onStart, darkMode, toggleDarkMode, onNavigate }) => {
             >
               <div className="absolute inset-0 bg-dots opacity-10"></div>
               <PlusCircle className="w-8 h-8 relative z-10" />
-              <span className="font-black relative z-10">UPLOAD PHOTO</span>
+              <span className="font-black relative z-10">MAKE MY STICKERS</span>
             </button>
           </div>
-          <div className="mt-8 flex flex-wrap items-center justify-center gap-4 text-slate-900 dark:text-slate-100 text-xs font-black uppercase">
+          <p className="mt-4 text-slate-700 dark:text-slate-300 text-xs font-black uppercase tracking-wide">
+            From $7.99 · Free shipping over $15 · See it before you pay
+          </p>
+          <div className="mt-6 flex flex-wrap items-center justify-center gap-4 text-slate-900 dark:text-slate-100 text-xs font-black uppercase">
             <span className="flex items-center gap-1 bg-white dark:bg-slate-800 px-4 py-2 border-4 border-black rounded-full">
               <Check className="w-4 h-4" /> Glossy Vinyl
             </span>
@@ -360,7 +363,7 @@ const LandingPage = ({ onStart, darkMode, toggleDarkMode, onNavigate }) => {
           <div className="absolute -bottom-6 -right-6 opacity-20">
             <span className="material-symbols-rounded text-[140px] text-black">🖨️</span>
           </div>
-          <h2 className="font-display text-4xl font-black mb-12 text-center uppercase tracking-tighter italic relative z-10 text-slate-900">How to play</h2>
+          <h2 className="font-display text-4xl font-black mb-12 text-center uppercase tracking-tighter italic relative z-10 text-slate-900">How it works</h2>
           <div className="space-y-12 relative z-10">
             {STEPS.map((step) => (
               <div key={step.number} className="flex gap-6 items-center">
@@ -380,7 +383,7 @@ const LandingPage = ({ onStart, darkMode, toggleDarkMode, onNavigate }) => {
         <section className="mb-16">
           <div className="flex items-center justify-center gap-4 mb-12">
             <span className="w-10 h-2 bg-black rounded-full"></span>
-            <h2 className="font-display text-3xl font-black uppercase italic text-slate-900 dark:text-white">What They Say</h2>
+            <h2 className="font-display text-3xl font-black uppercase italic text-slate-900 dark:text-white">Real Pets, Real Stickers</h2>
             <span className="w-10 h-2 bg-black rounded-full"></span>
           </div>
 
