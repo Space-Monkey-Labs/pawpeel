@@ -127,19 +127,21 @@ const PhotoUpload = ({ onNext, uploadedImage, setUploadedImage, petInfo, setPetI
           />
         </div>
       ) : (
-        <div className="space-y-8">
-          <div className="relative inline-block group">
-            <div className="absolute inset-0 bg-black translate-x-3 translate-y-3 rounded-2xl"></div>
-            <img
-              src={uploadedImage}
-              alt="Uploaded pet"
-              className="relative max-w-md max-h-96 rounded-2xl border-4 border-black object-cover bg-white"
-            />
+        <div className="space-y-8 max-w-full">
+          <div className="relative inline-block max-w-full group">
+            <div className="absolute inset-0 bg-black translate-x-2 sm:translate-x-3 translate-y-2 sm:translate-y-3 rounded-2xl"></div>
+            <div className="relative max-w-xs sm:max-w-md mx-auto rounded-2xl border-4 border-black overflow-hidden bg-slate-100">
+              <img
+                src={uploadedImage}
+                alt="Uploaded pet"
+                className="w-full max-h-72 sm:max-h-96 object-contain mx-auto block"
+              />
+            </div>
             <button
               onClick={removeImage}
-              className="absolute -top-4 -right-4 w-12 h-12 bg-red-500 text-white border-4 border-black rounded-full flex items-center justify-center hover:bg-red-600 transition-transform hover:scale-110 shadow-hard z-10"
+              className="absolute -top-3 -right-3 sm:-top-4 sm:-right-4 w-10 h-10 sm:w-12 sm:h-12 bg-red-500 text-white border-3 sm:border-4 border-black rounded-full flex items-center justify-center hover:bg-red-600 transition-transform hover:scale-110 shadow-hard z-20"
             >
-              <X className="w-6 h-6 stroke-[3]" />
+              <X className="w-5 h-5 sm:w-6 sm:h-6 stroke-[3]" />
             </button>
           </div>
 

@@ -27,12 +27,6 @@ export const processOrder = async (orderDetails) => {
         };
     } catch (error) {
         console.error('Error processing order:', error);
-        // Fallback for demonstration if backend is down
-        return {
-            success: true,
-            orderId: `ORD-${Math.floor(Math.random() * 100000)}`,
-            message: 'Order processed (fallback)',
-            timestamp: new Date().toISOString()
-        };
+        throw new Error('Payment may have succeeded, but the order confirmation could not be loaded. Please contact support before ordering again.');
     }
 }

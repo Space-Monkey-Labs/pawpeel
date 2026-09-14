@@ -92,9 +92,9 @@ export function initUrlTracking() {
       // If the referral name already looks like a code (e.g., SARAH15), use it, otherwise use SAVE15 or [REF]15
       const cleanRefUpper = (rawRef || utmCampaign || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
       if (cleanRefUpper && cleanRefUpper.endsWith('15')) {
-        promoToApply = cleanRefUpper;
+        promoToApply = DEFAULT_15_PROMO;
       } else if (cleanRefUpper) {
-        promoToApply = `${cleanRefUpper}15`;
+        promoToApply = DEFAULT_15_PROMO;
       } else {
         promoToApply = DEFAULT_15_PROMO;
       }
@@ -143,31 +143,6 @@ export function getTrackingData() {
  * @returns {number} Discount rate between 0 and 1 (e.g. 0.15 for 15% off)
  */
 export function getPromoDiscountRate(code) {
-  if (!code) return 0;
-  const upper = code.trim().toUpperCase();
-
-  // Test promo code (handled specially as flat rate in checkout)
-  if (upper === 'PAWTEST') return 1.0;
-
-  // 15% promo codes (e.g. SAVE15, INFLUENCER15, PAW15, IG15, any code ending in 15)
-  if (
-    upper === 'SAVE15' || 
-    upper === 'INFLUENCER15' || 
-    upper === 'WELCOME15' || 
-    upper === 'PAW15' || 
-    upper === 'IG15' || 
-    upper.endsWith('15') ||
-    upper.includes('15')
-  ) {
-    return 0.15;
-  }
-
-  // Generic support for 10%, 20%, 25%, 30% codes
-  if (upper.endsWith('10') || upper.includes('10')) return 0.10;
-  if (upper.endsWith('20') || upper.includes('20')) return 0.20;
-  if (upper.endsWith('25') || upper.includes('25')) return 0.25;
-  if (upper.endsWith('30') || upper.includes('30')) return 0.30;
-
-  // Default fallback for any other custom active referral promo code
-  return 0.15;
+  const valid = ['SAVE15', 'INFLUENCER15', 'WELCOME15', 'PAW15', 'IG15'];
+  return valid.includes((code || '').trim().toUpperCase()) ? 0.15 : 0;
 }

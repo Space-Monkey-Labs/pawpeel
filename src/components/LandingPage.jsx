@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Heart, Star, Sparkles, MessageCircle, Mail, Share2, PlusCircle, Check, Droplets, Sun, Moon, Copy, ChevronLeft, ChevronRight, ShieldCheck } from 'lucide-react';
 
 const STYLE_CARDS = [
@@ -169,6 +169,23 @@ const LandingPage = ({ onStart, darkMode, toggleDarkMode, onNavigate }) => {
   const [reviewIdx, setReviewIdx] = useState(0);
   const [styleIdx, setStyleIdx] = useState(0);
   const [isStylePaused, setIsStylePaused] = useState(false);
+  const [isBottomVisible, setIsBottomVisible] = useState(false);
+  const bottomCtaRef = useRef(null);
+
+  useEffect(() => {
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        setIsBottomVisible(entry.isIntersecting);
+      },
+      { threshold: 0.1 }
+    );
+
+    if (bottomCtaRef.current) {
+      observer.observe(bottomCtaRef.current);
+    }
+
+    return () => observer.disconnect();
+  }, []);
 
   const prevReview = () => setReviewIdx((i) => (i - 1 + REVIEWS.length) % REVIEWS.length);
   const nextReview = () => setReviewIdx((i) => (i + 1) % REVIEWS.length);
@@ -267,7 +284,7 @@ const LandingPage = ({ onStart, darkMode, toggleDarkMode, onNavigate }) => {
             </button>
           </div>
           <p className="mt-4 text-slate-700 dark:text-slate-300 text-xs font-black uppercase tracking-wide">
-            From $7.99 · Free shipping over $15 · See it before you pay
+            Sheets from $14.99 · Free U.S. shipping on 3+ sheets · Preview before you pay
           </p>
           <div className="mt-6 flex flex-wrap items-center justify-center gap-3 text-slate-900 dark:text-slate-100 text-xs font-black uppercase">
             <span className="flex items-center gap-1 bg-white dark:bg-slate-800 px-4 py-2 border-4 border-black rounded-full">
@@ -473,19 +490,45 @@ const LandingPage = ({ onStart, darkMode, toggleDarkMode, onNavigate }) => {
 
       </main>
 
-      {/* Floating CTA for mobile - visible only when scrolling down past header in a real scenario, but kept fixed here for simplicity */}
-      <div className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md px-6 py-6 z-50 pointer-events-none lg:hidden">
-        <div className="pointer-events-auto relative">
-          <div className="absolute -top-14 left-1/2 -translate-x-1/2 bg-black text-white px-5 py-2 rounded-full text-xs font-black whitespace-nowrap border-2 border-white shadow-hard after:content-[''] after:absolute after:top-full after:left-1/2 after:-translate-x-1/2 after:border-8 after:border-transparent after:border-t-black">
+      {/* Bottom CTA Section - Docks CTA in page content above Footer */}
+      <section ref={bottomCtaRef} className="py-12 px-4 text-center bg-secondary border-y-4 border-black relative overflow-hidden my-8">
+        <div className="max-w-xl mx-auto space-y-4 relative z-10">
+          <div className="inline-block bg-black text-white px-4 py-1.5 rounded-full text-xs font-black uppercase tracking-wider border-2 border-white shadow-md">
+            READY TO STICK? 🌈
+          </div>
+          <h2 className="text-3xl sm:text-4xl font-display font-black uppercase text-slate-900 tracking-tight">
+            Your pet belongs on a sticker.
+          </h2>
+          <p className="text-slate-800 font-bold text-sm sm:text-base max-w-md mx-auto">
+            Upload your photo, choose one style, and get custom sticker sheets delivered. Choose 2-inch (20 per sheet), 3-inch (9 per sheet), or 4-inch (4 per sheet).
+          </p>
+          <button
+            onClick={onStart}
+            className="btn-primary inline-flex items-center justify-center gap-3 px-8 py-5 text-xl w-full sm:w-auto shadow-[8px_8px_0_0_#000] active:translate-y-1 active:shadow-none"
+          >
+            <PlusCircle className="w-7 h-7" />
+            <span>CREATE YOUR STICKER</span>
+          </button>
+        </div>
+      </section>
+
+      {/* Floating CTA for mobile - visible when scrolling page, smoothly hides when bottom section / footer comes into view */}
+      <div className={`
+        fixed bottom-4 left-1/2 -translate-x-1/2 w-[calc(100%-2rem)] max-w-md z-40 pointer-events-none lg:hidden
+        transition-all duration-300 transform
+        ${isBottomVisible ? 'opacity-0 translate-y-10 pointer-events-none' : 'opacity-100 translate-y-0'}
+      `}>
+        <div className="pointer-events-auto relative shadow-2xl rounded-sticker">
+          <div className="absolute -top-10 left-1/2 -translate-x-1/2 bg-black text-white px-4 py-1 rounded-full text-[10px] font-black whitespace-nowrap border-2 border-white shadow-hard">
             READY TO STICK? 🌈
           </div>
           <button
             onClick={onStart}
-            className="w-full h-18 bg-accent text-black border-4 border-black rounded-sticker shadow-[8px_8px_0_0_#000] font-display font-black text-xl flex items-center justify-center gap-3 active:translate-y-1 active:shadow-none transition-all relative overflow-hidden py-4"
+            className="w-full h-16 bg-accent text-black border-4 border-black rounded-sticker shadow-[6px_6px_0_0_#000] font-display font-black text-lg flex items-center justify-center gap-2.5 active:translate-y-1 active:shadow-none transition-all relative overflow-hidden py-3"
           >
             <div className="absolute inset-0 bg-dots opacity-20 text-white"></div>
-            <PlusCircle className="w-8 h-8 relative z-10" />
-            <span className="relative z-10">CREATE YOUR STICKER</span>
+            <PlusCircle className="w-7 h-7 relative z-10" />
+            <span className="relative z-10 uppercase tracking-tight">CREATE YOUR STICKER</span>
           </button>
         </div>
       </div>

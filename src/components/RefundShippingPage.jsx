@@ -36,17 +36,13 @@ const RefundShippingPage = () => {
 
                         <h3 className="font-display font-black text-base text-slate-900 dark:text-white uppercase">2. Domestic Shipping Options (US)</h3>
                         <p>
-                            We offer three reliable shipping tiers at checkout:
+                            We ship within the United States by standard letter mail. Shipping is $2.99 for one sheet and free for 3- or 5-sheet bundles.
                         </p>
-                        <ul className="list-disc pl-5 space-y-1">
-                            <li><b>Standard Shipping</b>: 5–7 business days ($4.29)</li>
-                            <li><b>Express Shipping</b>: 2–3 business days ($7.99)</li>
-                            <li><b>Overnight Shipping</b>: Next business day ($15.99)</li>
-                        </ul>
+                        <p>Estimated transit is 5–7 business days after production. Delivery dates are estimates. Express and overnight delivery are not offered.</p>
 
                         <h3 className="font-display font-black text-base text-slate-900 dark:text-white uppercase">3. Tracking Your Order</h3>
                         <p>
-                            As soon as your order has been packed and handed to the carrier, we will mark it as shipped and you will receive an automatic shipping confirmation email.
+                            As soon as your order has been packed and handed to the carrier, we will mark it as shipped and you will receive a shipping confirmation email. Letter-Track sends email updates when postal tracking events are available. Letter tracking is not an individual package delivery scan.
                         </p>
 
                         <h3 className="font-display font-black text-base text-slate-900 dark:text-white uppercase">4. Shipping Address Changes</h3>

@@ -12,7 +12,7 @@ const FAQS = [
     },
     {
         q: 'How long does shipping take?',
-        a: 'Standard shipping takes 3-5 business days within the US. International orders typically arrive within 7-14 business days.'
+        a: 'U.S. standard letter shipping is estimated at 5–7 business days after production. Shipping is $2.99 for one sheet and free on 3- or 5-sheet bundles, with Letter-Track email updates.'
     },
     {
         q: 'Are the stickers waterproof?',
@@ -28,7 +28,7 @@ const FAQS = [
     },
     {
         q: 'Do you ship internationally?',
-        a: 'Yes! We ship worldwide. International shipping rates and delivery times vary by location.'
+        a: 'We currently offer shipping within the United States only.'
     }
 ];
 

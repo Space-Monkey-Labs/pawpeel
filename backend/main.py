@@ -18,6 +18,8 @@ import uuid
 import firebase_admin
 from firebase_admin import credentials, storage, firestore
 from pydantic import BaseModel
+from pricing import CATALOG_VERSION, quote_order, describe_item
+from google.api_core.exceptions import AlreadyExists
 import random
 import resend
 import stripe
@@ -138,6 +140,7 @@ class ShippingDetails(BaseModel):
 
 class OrderPayload(BaseModel):
     orderId: str | None = None
+    paymentIntentId: str | None = None
     items: list[OrderItem]
     shipping: ShippingDetails
     total: float
@@ -169,6 +172,8 @@ generation_limiter = InMemoryRateLimiter(limit=5, window=60)
 
 # --- Reusable Order Fulfillment Helper ---
 async def fulfill_order(order_id: str, data: dict, total_amount: float):
+    if not db:
+        raise HTTPException(503, "Order storage is unavailable. Your payment can be reconciled by support.")
     # Deduplication: check if order exists in Firestore
     if db:
         try:
@@ -186,7 +191,8 @@ async def fulfill_order(order_id: str, data: dict, total_amount: float):
                 "address2": data.get("shipping_address2", data.get("address2", "")) or None,
                 "city": data.get("shipping_city", data.get("city", "")),
                 "state": data.get("shipping_state", data.get("state", "")),
-                "zip": data.get("shipping_zip", data.get("zip", ""))
+                "zip": data.get("shipping_zip", data.get("zip", "")),
+                "country": data.get("shipping_country", "US")
             } if "shipping_fullName" in data else data.get("shipping", {})
 
             # Parse items from JSON string if coming from Stripe metadata
@@ -197,11 +203,24 @@ async def fulfill_order(order_id: str, data: dict, total_amount: float):
                 except Exception:
                     pass
 
-            doc_ref.set({
+            doc_ref.create({
                 "orderId": order_id,
                 "shipping": shipping_info,
                 "items": items_list,
                 "total": total_amount,
+                "catalogVersion": data.get("catalogVersion", "legacy-individual-v1"),
+                "styleId": data.get("styleId"),
+                "sheetCount": int(data.get("sheetCount", 0)),
+                "stickerCount": int(data.get("stickerCount", sum(i.get("quantity", 0) for i in items_list))),
+                "pricing": {key: int(data.get(key, 0)) for key in ["subtotalCents", "discountCents", "shippingCents", "totalCents"]},
+                "paymentStatus": "paid",
+                "paymentIntentId": data.get("paymentIntentId"),
+                "shippingMethod": data.get("shippingMethod", "legacy"),
+                "trackingProvider": "Letter-Track" if data.get("catalogVersion") == CATALOG_VERSION else None,
+                "trackingReference": None,
+                "trackingUrl": None,
+                "artworkApproved": data.get("catalogVersion") == CATALOG_VERSION,
+
                 "imageUrl": data.get("imageUrl"),
                 "promoCode": data.get("promoCode"),
                 "referralSource": data.get("referralSource"),
@@ -210,8 +229,11 @@ async def fulfill_order(order_id: str, data: dict, total_amount: float):
                 "createdAt": firestore.SERVER_TIMESTAMP
             })
             print(f"Order {order_id} saved to Firestore via fulfillment.")
+        except AlreadyExists:
+            return
         except Exception as e:
             print(f"Firestore fulfillment save failed: {e}")
+            raise HTTPException(503, "Order storage is temporarily unavailable. Please contact support.")
     
     # Telegram Notification
     token = os.getenv("TELEGRAM_BOT_TOKEN")
@@ -251,7 +273,7 @@ async def fulfill_order(order_id: str, data: dict, total_amount: float):
                 items_list = json.loads(items_list)
             except Exception:
                 pass
-        items_str = "\n".join([f"- {item.get('quantity', 1)}x {item.get('size', 'medium')} sticker" for item in items_list])
+        items_str = "\n".join([f"- {describe_item(item)}" for item in items_list])
         
         promo_code = data.get("promoCode", "")
         ref_source = data.get("referralSource", "")
@@ -300,7 +322,7 @@ async def fulfill_order(order_id: str, data: dict, total_amount: float):
             except Exception:
                 pass
         items_html = "".join([
-            f"<li><strong>{item.get('quantity', 1)}x</strong> {item.get('size', 'medium')} sticker</li>"
+            f"<li>{describe_item(item)}</li>"
             for item in items_list
         ])
         
@@ -388,84 +410,75 @@ async def fulfill_order(order_id: str, data: dict, total_amount: float):
 
 @app.post("/order")
 async def place_order(payload: OrderPayload):
-    order_id = payload.orderId or f"ORD-{random.randint(10000, 99999)}"
-    
-    total = payload.total
-    if payload.promoCode and payload.promoCode.strip().upper() == "PAWTEST":
-        total = 0.50
-    
-    # Map payload to fulfillment helper structure
-    fulfillment_data = {
-        "shipping": payload.shipping.model_dump(),
-        "items": [item.model_dump() for item in payload.items],
-        "imageUrl": payload.imageUrl
-    }
-    
-    await fulfill_order(order_id, fulfillment_data, total)
-    
-    return {
-        "success": True,
-        "orderId": order_id,
-        "message": "Order processed successfully!"
-    }
+    # Only Stripe-verified payment metadata can enter fulfillment.
+    if not payload.paymentIntentId:
+        raise HTTPException(400, "A confirmed payment is required.")
+    try:
+        intent = stripe.PaymentIntent.retrieve(payload.paymentIntentId)
+    except Exception:
+        raise HTTPException(400, "Unable to verify payment. Please contact support.")
+    if intent.status != "succeeded" or intent.metadata.get("orderId") != payload.orderId:
+        raise HTTPException(409, "Payment has not been confirmed for this order.")
+    metadata = dict(intent.metadata)
+    metadata["paymentIntentId"] = intent.id
+    await fulfill_order(payload.orderId, metadata, intent.amount_received / 100)
+    return {"success": True, "orderId": payload.orderId, "message": "Order confirmed."}
+
+
+@app.get("/catalog")
+def get_catalog():
+    from pricing import SIZES, BUNDLES
+    return {"version": CATALOG_VERSION, "sizes": {k: {"inches": v[0], "stickersPerSheet": v[1]} for k, v in SIZES.items()},
+            "bundles": BUNDLES, "shippingCents": 299, "freeShippingSheets": 3, "country": "US"}
 
 
 @app.post("/create-payment-intent")
 async def create_payment_intent(payload: dict):
+    if payload.get("catalogVersion") != CATALOG_VERSION:
+        raise HTTPException(409, "Our sheet options have changed. Please refresh the page and choose your sheets.")
     try:
-        total = payload.get("total", 0)
-        promo_code = payload.get("promoCode", "").strip().upper() if payload.get("promoCode") else ""
-        if promo_code == "PAWTEST":
-            total = 0.50
-            
-        shipping = payload.get("shipping", {})
-        items = payload.get("items", [])
-        image_url = payload.get("imageUrl", "")
-        
-        # Convert total to cents
-        amount = int(total * 100)
-        order_id = f"ORD-{random.randint(10000, 99999)}"
-        
-        referral_source = payload.get("referralSource") or ""
-        utm_data = json.dumps(payload.get("utmData") or {})
-        
-        # Serialize fields for Stripe metadata (which requires flat string key-value pairs)
-        metadata = {
-            "orderId": order_id,
-            "imageUrl": image_url or "",
-            "total": str(total),
-            "shipping_fullName": shipping.get("fullName", ""),
-            "shipping_email": shipping.get("email", ""),
-            "shipping_address": shipping.get("address", ""),
-            "shipping_address2": shipping.get("address2", "") or "",
-            "shipping_city": shipping.get("city", ""),
-            "shipping_state": shipping.get("state", ""),
-            "shipping_zip": shipping.get("zip", ""),
-            "items": json.dumps(items),
-            "promoCode": promo_code,
-            "referralSource": str(referral_source),
-            "utmData": utm_data
-        }
-        
-        if not stripe.api_key or stripe.api_key == "sk_test_...":
-            return {
-                "clientSecret": "pi_123_secret_456",
-                "orderId": order_id
-            }
-
-        intent = stripe.PaymentIntent.create(
-            amount=amount,
-            currency="usd",
-            automatic_payment_methods={"enabled": True},
-            metadata=metadata
-        )
-        return {
-            "clientSecret": intent.client_secret,
-            "orderId": order_id
-        }
-    except Exception as e:
-        print(f"Failed to create payment intent: {e}")
-        return {"error": str(e)}, 400
+        quote = quote_order(payload.get("items"), payload.get("promoCode"))
+    except (ValueError, TypeError, AttributeError) as error:
+        raise HTTPException(400, str(error))
+    style_id = payload.get("styleId")
+    if not isinstance(style_id, str) or style_id not in STYLE_PROMPTS:
+        raise HTTPException(400, "Choose one valid sticker style.")
+    shipping = payload.get("shipping")
+    if not isinstance(shipping, dict) or shipping.get("country") != "US":
+        raise HTTPException(400, "Standard letter shipping is available for U.S. addresses only.")
+    for key in ["fullName", "email", "address", "city", "state", "zip"]:
+        if not isinstance(shipping.get(key), str) or not shipping[key].strip() or len(shipping[key]) > 200:
+            raise HTTPException(400, "Complete your U.S. shipping details.")
+    image_url = payload.get("imageUrl")
+    if not isinstance(image_url, str) or not image_url.startswith("https://") or len(image_url) > 500:
+        raise HTTPException(400, "Please generate and approve your sticker artwork before checkout.")
+    # Reject a stale browser quote instead of silently charging a different amount.
+    try:
+        displayed_cents = round(float(payload.get("total", -1)) * 100)
+    except (ValueError, TypeError, OverflowError):
+        raise HTTPException(400, "Invalid order total.")
+    if displayed_cents != quote["totalCents"]:
+        raise HTTPException(409, "The order total has changed. Refresh checkout before paying.")
+    if not stripe.api_key or stripe.api_key == "sk_test_...":
+        raise HTTPException(503, "Payments are temporarily unavailable.")
+    order_id = f"ORD-{uuid.uuid4().hex[:12].upper()}"
+    metadata = {
+        "orderId": order_id, "imageUrl": image_url, "styleId": style_id,
+        "catalogVersion": CATALOG_VERSION, "shippingMethod": "us_standard_letter",
+        "items": json.dumps(quote["items"]),
+        "promoCode": (payload.get("promoCode") or "").strip().upper(),
+        "referralSource": str(payload.get("referralSource") or "")[:500],
+        "utmData": json.dumps(payload.get("utmData") or {})[:500],
+        **{key: str(value) for key, value in quote.items() if key.endswith("Cents") or key in ["sheetCount", "stickerCount"]},
+        **{f"shipping_{key}": shipping.get(key, "") or "" for key in ["fullName", "email", "address", "address2", "city", "state", "zip", "country"]},
+    }
+    try:
+        intent = stripe.PaymentIntent.create(amount=quote["totalCents"], currency="usd",
+            automatic_payment_methods={"enabled": True, "allow_redirects": "never"}, metadata=metadata)
+    except Exception:
+        raise HTTPException(502, "Unable to initialize payment. Please try again later.")
+    return {"clientSecret": intent.client_secret, "paymentIntentId": intent.id,
+            "orderId": order_id, "totalCents": quote["totalCents"]}
 
 
 @app.get("/stripe-key")
@@ -486,13 +499,8 @@ async def stripe_webhook(request: Request):
     sig_header = request.headers.get("stripe-signature")
     webhook_secret = os.getenv("STRIPE_WEBHOOK_SECRET")
 
-    # In sandbox/local, verify only if secret is present
     if not webhook_secret:
-        print("Warning: STRIPE_WEBHOOK_SECRET is not set. Webhook verification skipped (insecure).")
-        try:
-            event = json.loads(payload)
-        except Exception:
-            raise HTTPException(status_code=400, detail="Invalid JSON payload")
+        raise HTTPException(503, "Payment webhook is not configured.")
     else:
         try:
             event = stripe.Webhook.construct_event(
@@ -505,10 +513,11 @@ async def stripe_webhook(request: Request):
 
     if event.get("type") == "payment_intent.succeeded":
         payment_intent = event["data"]["object"]
-        metadata = payment_intent.get("metadata", {})
+        metadata = dict(payment_intent.get("metadata", {}))
+        metadata["paymentIntentId"] = payment_intent.get("id")
         order_id = metadata.get("orderId")
         if order_id:
-            total_amount = float(metadata.get("total", payment_intent.get("amount", 0) / 100.0))
+            total_amount = payment_intent.get("amount_received", payment_intent.get("amount", 0)) / 100.0
             await fulfill_order(order_id, metadata, total_amount)
             print(f"Stripe webhook successfully fulfilled order {order_id}")
         else:
@@ -812,7 +821,7 @@ async def update_order_status(
             
             if resend.api_key and resend.api_key != "YOUR_RESEND_API_KEY_HERE" and customer_email:
                 items_html = "".join([
-                    f"<li><strong>{item.get('quantity', 1)}x</strong> {item.get('size', 'Medium')} sticker</li>"
+                    f"<li>{describe_item(item)}</li>"
                     for item in items
                 ])
                 
@@ -845,7 +854,7 @@ async def update_order_status(
                         </div>
 
                         <p style="margin-top: 20px; font-size: 13px; color: #64748b; font-weight: bold;">
-                            💡 Note: Shipping times vary by location, but most orders arrive within 3-7 business days.
+                            Standard U.S. letter shipping is estimated at 5–7 business days after production. Letter-Track updates are sent separately by email when postal tracking events are available.
                         </p>
 
                         <div style="text-align: center; margin-top: 32px;">
@@ -1014,6 +1023,36 @@ async def delete_order(
     except Exception as e:
         print(f"Error deleting order: {e}")
         raise HTTPException(500, f"Error deleting order: {str(e)}")
+
+
+
+class TrackingUpdatePayload(BaseModel):
+    trackingReference: str = ""
+    trackingUrl: str = ""
+
+@app.post("/admin/orders/{order_id}/tracking")
+async def update_order_tracking(order_id: str, payload: TrackingUpdatePayload, x_admin_secret: str | None = Header(None)):
+    from urllib.parse import urlparse
+    if not ADMIN_SECRET or x_admin_secret != ADMIN_SECRET:
+        raise HTTPException(401, "Unauthorized")
+    if not db:
+        raise HTTPException(503, "Order storage is unavailable")
+    reference, url = payload.trackingReference.strip(), payload.trackingUrl.strip()
+    if len(reference) > 200 or len(url) > 1000:
+        raise HTTPException(400, "Tracking details are too long")
+    if url:
+        parsed = urlparse(url)
+        host = parsed.hostname or ""
+        if parsed.scheme != "https" or parsed.username or parsed.password or not any(host == domain or host.endswith("." + domain) for domain in ["letter-track.com", "lettertrackpro.com"]):
+            raise HTTPException(400, "Use an HTTPS Letter-Track tracking link")
+    doc = db.collection("orders").document(order_id)
+    if not doc.get().exists:
+        raise HTTPException(404, "Order not found")
+    fields = {"trackingProvider": "Letter-Track", "trackingReference": reference or None,
+              "trackingUrl": url or None, "trackingUpdatedAt": firestore.SERVER_TIMESTAMP}
+    doc.update(fields)
+    return {"success": True}
+
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 8000))

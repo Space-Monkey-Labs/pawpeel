@@ -1,12 +1,13 @@
 import React, { useState, useEffect, useMemo } from 'react'
 import { createPortal } from 'react-dom'
-import { ArrowLeft, CreditCard, Truck, Shield, Plus, Minus, Loader2, PartyPopper } from 'lucide-react'
+import { ArrowLeft, CreditCard, Truck, Shield, Plus, Minus, Loader2, PartyPopper, Copy, Check, Camera } from 'lucide-react'
 import { processOrder } from '../services/mockApi'
 import Confetti from 'react-confetti'
 import { Elements, PaymentElement, useStripe, useElements } from '@stripe/react-stripe-js';
 import { loadStripe } from '@stripe/stripe-js';
 import { getApiUrl } from '../services/apiConfig';
 import { getTrackingData, getPromoDiscountRate } from '../utils/tracking';
+import { SIZES, BUNDLES, CATALOG_VERSION, quoteSheets } from '../utils/catalog';
 
 
 let cachedStripePromise = null;
@@ -67,6 +68,7 @@ const CheckoutFlowInner = ({
 }) => {
   const [isProcessing, setIsProcessing] = useState(false)
   const [orderComplete, setOrderComplete] = useState(null)
+  const [copiedOrderNum, setCopiedOrderNum] = useState(false)
   const { width, height } = useWindowSize()
   const [shippingDetails, setShippingDetails] = useState({
     fullName: '',
@@ -75,7 +77,8 @@ const CheckoutFlowInner = ({
     city: '',
     state: '',
     zip: '',
-    email: ''
+    email: '',
+    country: 'US'
   })
   
   const getAdvancedMatchingData = (details) => {
@@ -128,6 +131,7 @@ const CheckoutFlowInner = ({
 
   const stripe = useStripe();
   const elements = useElements();
+  useEffect(() => { if (elements) elements.update({ amount: Math.round(total * 100) }); }, [elements, total]);
 
   const handleInputChange = (e) => {
     const { name, value } = e.target
@@ -144,25 +148,6 @@ const CheckoutFlowInner = ({
     shippingDetails.city.trim() !== '' &&
     shippingDetails.state.trim() !== '' &&
     shippingDetails.zip.trim() !== ''
-
-  const handleQuantityChange = (sizeId, change) => {
-    setQuantities(prev => {
-      const newQty = Math.max(0, prev[sizeId] + change);
-      const otherSizesQty = Object.entries(prev)
-        .filter(([id]) => id !== sizeId)
-        .reduce((sum, [_, qty]) => sum + qty, 0);
-
-      // Ensure at least one item remains across all sizes
-      if (newQty === 0 && otherSizesQty === 0) {
-        return prev;
-      }
-
-      return {
-        ...prev,
-        [sizeId]: newQty
-      };
-    });
-  }
 
   const handleCheckout = async () => {
     if (!stripe || !elements) {
@@ -187,6 +172,7 @@ const CheckoutFlowInner = ({
     // Call backend to create the PaymentIntent (this generates ORD-xxxxx and clientSecret)
     let clientSecret = '';
     let orderId = '';
+    let paymentIntentId = '';
     const trackingData = getTrackingData();
     try {
       const response = await fetch(getApiUrl('/create-payment-intent'), {
@@ -194,6 +180,8 @@ const CheckoutFlowInner = ({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           total: total,
+          catalogVersion: CATALOG_VERSION,
+          styleId: selectedStyle?.id,
           shipping: shippingDetails,
           items: items,
           imageUrl: firebaseUrl,
@@ -204,7 +192,8 @@ const CheckoutFlowInner = ({
       });
 
       if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
+        const failure = await response.json().catch(() => ({}));
+        throw new Error(failure.detail || `HTTP ${response.status}`);
       }
       
       const data = await response.json();
@@ -213,6 +202,7 @@ const CheckoutFlowInner = ({
       }
       clientSecret = data.clientSecret;
       orderId = data.orderId;
+      paymentIntentId = data.paymentIntentId;
     } catch (err) {
       console.error("Failed to create payment intent:", err);
       setIsProcessing(false);
@@ -220,37 +210,21 @@ const CheckoutFlowInner = ({
       return;
     }
 
-    // Confirm Payment with Stripe
-    if (!clientSecret || clientSecret === 'pi_123_secret_456') {
-      console.log('Skipping Stripe confirmPayment due to dummy test secret');
-    } else {
-      const { error } = await stripe.confirmPayment({
-        elements,
-        clientSecret: clientSecret,
-        confirmParams: {
-          return_url: window.location.href,
-        },
-        redirect: 'if_required'
+    try {
+      if (!clientSecret || !paymentIntentId) throw new Error('Payment is not configured. Please contact support.');
+      const { error, paymentIntent } = await stripe.confirmPayment({
+        elements, clientSecret, confirmParams: { return_url: window.location.href }, redirect: 'if_required'
       });
-
-      if (error) {
-        console.error("Payment failed:", error);
-        setIsProcessing(false);
-        return;
-      }
+      if (error) throw new Error(error.message);
+      if (paymentIntent?.status !== 'succeeded') throw new Error('Payment is still processing. Please wait for your confirmation email before ordering again.');
+      const result = await processOrder({ orderId, paymentIntentId, items, shipping: shippingDetails,
+        total, imageUrl: firebaseUrl, promoCode: appliedPromo });
+      setOrderComplete(result);
+    } catch (error) {
+      alert(error.message || 'Unable to confirm your order. Please contact support before retrying.');
+      setIsProcessing(false);
+      return;
     }
-
-    // Save order in backend (client-side fallback/confirmation)
-    const result = await processOrder({
-      orderId: orderId,
-      items: items,
-      shipping: shippingDetails,
-      total: total,
-      imageUrl: firebaseUrl,
-      promoCode: appliedPromo,
-      referralSource: trackingData.referralSource || null,
-      utmData: trackingData.utmData || null
-    })
 
     const userData = getAdvancedMatchingData(shippingDetails);
 
@@ -284,7 +258,6 @@ const CheckoutFlowInner = ({
     }
 
     setIsProcessing(false)
-    setOrderComplete(result)
   }
 
   if (orderComplete) {
@@ -319,11 +292,45 @@ const CheckoutFlowInner = ({
           Thank you for your order, {shippingDetails.fullName.split(' ')[0]}! We've sent a confirmation email to {shippingDetails.email}.
           <br /><span className="text-sm opacity-80">(Please also check your spam folder just in case!)</span>
         </p>
-        <div className="bg-slate-100 dark:bg-slate-800 p-6 rounded-xl border-dashed border-4 border-slate-300 dark:border-slate-600 inline-block mt-4">
+        <div className="bg-slate-100 dark:bg-slate-800 p-6 rounded-xl border-dashed border-4 border-slate-300 dark:border-slate-600 inline-block mt-4 max-w-xs w-full">
           <p className="text-sm font-bold text-slate-500 uppercase tracking-widest mb-1">Order Number</p>
-          <p className="text-3xl font-display font-black text-slate-900 dark:text-white">{orderComplete.orderId}</p>
+          <p className="text-3xl font-display font-black text-slate-900 dark:text-white mb-3">{orderComplete.orderId}</p>
+          <button
+            onClick={() => {
+              if (orderComplete?.orderId) {
+                navigator.clipboard.writeText(orderComplete.orderId)
+                setCopiedOrderNum(true)
+                setTimeout(() => setCopiedOrderNum(false), 2500)
+              }
+            }}
+            className="inline-flex items-center gap-1.5 bg-white dark:bg-slate-700 text-slate-900 dark:text-white px-3.5 py-1.5 rounded-lg text-xs font-black border-2 border-black shadow-sm hover:bg-slate-50 active:translate-y-[1px] transition-all uppercase cursor-pointer"
+          >
+            {copiedOrderNum ? (
+              <>
+                <Check className="w-4 h-4 text-green-600 dark:text-green-400 stroke-[3]" />
+                <span>Copied!</span>
+              </>
+            ) : (
+              <>
+                <Copy className="w-4 h-4" />
+                <span>Copy Number</span>
+              </>
+            )}
+          </button>
         </div>
-        <div className="pt-8">
+
+        {/* Save Order Number Callout */}
+        <div className="max-w-md mx-auto mt-4 p-4 bg-amber-50 dark:bg-amber-900/20 border-3 border-amber-300 dark:border-amber-700 rounded-xl text-left shadow-sm flex items-start gap-3">
+          <div className="w-9 h-9 bg-amber-200 dark:bg-amber-800 border-2 border-black rounded-full flex items-center justify-center shrink-0">
+            <Camera className="w-5 h-5 text-slate-900 dark:text-amber-100" />
+          </div>
+          <div className="text-xs font-bold text-slate-700 dark:text-slate-200 leading-relaxed">
+            <span className="font-black text-slate-900 dark:text-white uppercase block mb-0.5">Please screenshot or save your order number!</span>
+            If you ever have questions or if your confirmation email is delayed, simply reach out to us with your order number and we'll help you right away.
+          </div>
+        </div>
+
+        <div className="pt-6">
           <button
             onClick={() => window.location.reload()}
             className="btn-primary text-lg px-8 py-3"
@@ -364,7 +371,7 @@ const CheckoutFlowInner = ({
                   </div>
                 )}
                 <div className="flex-1">
-                  <h4 className="font-display font-bold text-xl text-slate-900 dark:text-white mb-2">{selectedStyle?.name} Sticker</h4>
+                  <h4 className="font-display font-bold text-xl text-slate-900 dark:text-white mb-2">{selectedStyle?.name} Sticker Sheets</h4>
                   <div className="space-y-1.5">
                     {sizes.map(size => {
                       const qty = quantities[size.id];
@@ -372,7 +379,7 @@ const CheckoutFlowInner = ({
                       return (
                         <div key={size.id} className="flex justify-between items-center text-sm font-bold text-slate-700 dark:text-slate-300">
                           <span className="bg-slate-100 dark:bg-slate-600 px-2 py-0.5 rounded-md text-xs border border-slate-300 dark:border-slate-500">
-                            {qty}x {size.name} ({size.size})
+                            {qty} sheet{qty > 1 ? 's' : ''} · {qty * size.stickersPerSheet} × {size.size} stickers
                           </span>
                           <span>${(size.price * qty).toFixed(2)}</span>
                         </div>
@@ -389,7 +396,7 @@ const CheckoutFlowInner = ({
                 </div>
                 {discountAmount > 0 && (
                   <div className="flex justify-between text-sm font-bold text-green-600 dark:text-green-400 mb-1">
-                    <span>Bundle Discount ({(discountPercent * 100).toFixed(0)}%)</span>
+                    <span>Bundle savings</span>
                     <span>-${discountAmount.toFixed(2)}</span>
                   </div>
                 )}
@@ -401,161 +408,17 @@ const CheckoutFlowInner = ({
             </div>
           </div>
 
-          {/* Quantity */}
-          <div>
-            <h3 className="text-xl font-display font-black text-slate-900 dark:text-white uppercase mb-4">Choose Quantities</h3>
-            
-            <div className="flex flex-col gap-5">
-              <div className="space-y-3">
-                {sizes.map((size) => {
-                  const qty = quantities[size.id];
-                  const isPrimary = customization.size === size.id;
-                  
-                  return (
-                    <div 
-                      key={size.id}
-                      className={`p-4 rounded-xl border-4 flex items-center justify-between transition-all ${
-                        qty > 0 
-                          ? 'border-black bg-white dark:bg-slate-700 shadow-hard' 
-                          : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800'
-                      }`}
-                    >
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <span className="font-display font-black text-lg text-slate-900 dark:text-white">{size.name}</span>
-                          {isPrimary && (
-                            <span className="bg-primary text-white text-[9px] font-black uppercase px-2 py-0.5 rounded-full border border-black">
-                              Selected Size
-                            </span>
-                          )}
-                        </div>
-                        <div className="text-sm font-bold text-slate-500">{size.size} • ${size.price.toFixed(2)} each</div>
-                      </div>
-                      
-                      <div className="flex items-center gap-3">
-                        <button
-                          onClick={() => handleQuantityChange(size.id, -1)}
-                          className="w-10 h-10 rounded-full border-2 border-black bg-white dark:bg-slate-700 flex items-center justify-center hover:bg-slate-50 dark:hover:bg-slate-600 shadow-sm active:translate-y-[1px] transition-all"
-                        >
-                          <Minus className="w-4 h-4 font-bold" />
-                        </button>
-                        <span className="text-xl font-display font-black w-8 text-center text-slate-900 dark:text-white">{qty}</span>
-                        <button
-                          onClick={() => handleQuantityChange(size.id, 1)}
-                          className="w-10 h-10 rounded-full border-2 border-black bg-white dark:bg-slate-700 flex items-center justify-center hover:bg-slate-50 dark:hover:bg-slate-600 shadow-sm active:translate-y-[1px] transition-all"
-                        >
-                          <Plus className="w-4 h-4 font-bold" />
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-
-              {/* Bundle Savings Status */}
-              <div className="bg-amber-50 dark:bg-slate-800/40 border-4 border-black p-4 rounded-xl shadow-hard flex flex-col gap-2">
-                <div className="flex items-center flex-wrap gap-2">
-                  <span className="font-display font-black text-slate-900 dark:text-white text-sm uppercase">Bundle Savings Status:</span>
-                  {totalQuantity === 1 && (
-                    <div className="bg-secondary px-3 py-1 rounded-full border-2 border-black text-xs font-black uppercase rotate-1">
-                      Buy 2+ Save More
-                    </div>
-                  )}
-                  {totalQuantity === 2 && (
-                    <div className="bg-green-300 px-3 py-1 rounded-full border-2 border-black text-xs font-black uppercase rotate-1">
-                      5% OFF APPLIED!
-                    </div>
-                  )}
-                  {totalQuantity >= 3 && totalQuantity < 5 && (
-                    <div className="bg-green-400 px-3 py-1 rounded-full border-2 border-black text-xs font-black uppercase rotate-1">
-                      15% OFF APPLIED!
-                    </div>
-                  )}
-                  {totalQuantity >= 5 && totalQuantity < 10 && (
-                    <div className="bg-green-500 text-white px-3 py-1 rounded-full border-2 border-black text-xs font-black uppercase rotate-1">
-                      25% OFF APPLIED!
-                    </div>
-                  )}
-                  {totalQuantity >= 10 && (
-                    <div className="bg-primary text-white px-3 py-1 rounded-full border-2 border-black text-xs font-black uppercase rotate-1 animate-bounce">
-                      35% OFF MAX SAVINGS!
-                    </div>
-                  )}
-                </div>
-                <p className="text-xs font-bold text-slate-600 dark:text-slate-400">
-                  {totalQuantity === 1 && "Add 1 more sticker (any size) to unlock a 5% discount!"}
-                  {totalQuantity === 2 && "Add 1 more sticker (any size) to step up to a 15% discount!"}
-                  {totalQuantity >= 3 && totalQuantity < 5 && `Add ${5 - totalQuantity} more sticker(s) to unlock a 25% discount!`}
-                  {totalQuantity >= 5 && totalQuantity < 10 && `Add ${10 - totalQuantity} more sticker(s) to unlock the ultimate 35% discount!`}
-                  {totalQuantity >= 10 && "Wow! You've unlocked the highest possible bundle discount of 35%!"}
-                </p>
-              </div>
-
-              {/* Bundle Shortcuts */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <button 
-                  onClick={() => {
-                    const primary = customization.size || 'medium';
-                    setQuantities({
-                      small: primary === 'small' ? 2 : 0,
-                      medium: primary === 'medium' ? 2 : 0,
-                      large: primary === 'large' ? 2 : 0
-                    });
-                  }}
-                  className={`flex sm:flex-col items-center justify-between sm:justify-center p-3 rounded-xl border-4 transition-all cursor-pointer ${totalQuantity === 2 ? 'border-black bg-white dark:bg-slate-700 shadow-hard -translate-y-1' : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:border-black hover:-translate-y-1'}`}
-                >
-                  <span className="font-display font-black text-lg text-slate-900 dark:text-white">2 Pack</span>
-                  <span className="text-xs font-bold text-green-600 dark:text-green-400 sm:mt-1">Save 10%</span>
-                </button>
-                <button 
-                  onClick={() => {
-                    const primary = customization.size || 'medium';
-                    setQuantities({
-                      small: primary === 'small' ? 3 : 0,
-                      medium: primary === 'medium' ? 3 : 0,
-                      large: primary === 'large' ? 3 : 0
-                    });
-                  }}
-                  className={`flex sm:flex-col items-center justify-between sm:justify-center p-3 rounded-xl border-4 transition-all cursor-pointer relative overflow-hidden ${totalQuantity === 3 ? 'border-black bg-white dark:bg-slate-700 shadow-hard -translate-y-1' : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:border-black hover:-translate-y-1'}`}
-                >
-                  <div className="hidden sm:block absolute top-0 right-0 bg-secondary text-black text-[9px] font-black uppercase px-2 py-0.5 rounded-bl-lg border-b-2 border-l-2 border-black">
-                    Popular
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="font-display font-black text-lg text-slate-900 dark:text-white">3 Pack</span>
-                    <span className="bg-secondary text-black text-[9px] font-black uppercase px-2 py-0.5 rounded-md border-2 border-black sm:hidden">
-                      Popular
-                    </span>
-                  </div>
-                  <span className="text-xs font-bold text-green-600 dark:text-green-400 sm:mt-1">Save 15%</span>
-                </button>
-                <button 
-                  onClick={() => {
-                    const primary = customization.size || 'medium';
-                    setQuantities({
-                      small: primary === 'small' ? 5 : 0,
-                      medium: primary === 'medium' ? 5 : 0,
-                      large: primary === 'large' ? 5 : 0
-                    });
-                  }}
-                  className={`flex sm:flex-col items-center justify-between sm:justify-center p-3 rounded-xl border-4 transition-all cursor-pointer relative overflow-hidden ${totalQuantity === 5 ? 'border-black bg-primary/10 shadow-hard -translate-y-1' : 'border-slate-200 dark:border-slate-700 bg-primary/5 hover:bg-primary/10 hover:border-black hover:-translate-y-1'}`}
-                >
-                  <div className="hidden sm:block absolute top-0 right-0 bg-primary text-white text-[9px] font-black uppercase px-2 py-0.5 rounded-bl-lg border-b-2 border-l-2 border-black">
-                    Best Deal
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="font-display font-black text-lg text-slate-900 dark:text-white">5 Pack</span>
-                    <span className="bg-primary text-white text-[9px] font-black uppercase px-2 py-0.5 rounded-md border-2 border-black sm:hidden">
-                      Best Deal
-                    </span>
-                  </div>
-                  <span className="text-xs font-bold text-green-600 dark:text-green-400 sm:mt-1">Save 25%</span>
-                </button>
-              </div>
-            </div>
+          <div className="border-4 border-black rounded-xl p-5 space-y-3">
+            <h3 className="font-display font-black text-xl">Your sheet bundle</h3>
+            <p>One size and one style per order. Every sheet repeats your approved artwork.</p>
+            <div className="flex flex-wrap gap-3">{BUNDLES.map(bundle => <button key={bundle.sheets}
+              disabled={isProcessing} aria-pressed={totalQuantity === bundle.sheets}
+              onClick={() => setQuantities({ small: customization.size === 'small' ? bundle.sheets : 0, medium: customization.size === 'medium' ? bundle.sheets : 0, large: customization.size === 'large' ? bundle.sheets : 0 })}
+              className={`p-3 border-2 border-black rounded-xl ${totalQuantity === bundle.sheets ? 'bg-secondary text-black' : ''}`}>
+              {bundle.sheets} sheet{bundle.sheets > 1 ? 's' : ''} · ${(bundle.cents / 100).toFixed(2)}
+            </button>)}</div>
+            <p className="text-sm">To change sticker size or artwork, select Back.</p>
           </div>
-
-
         </div>
 
         {/* Shipping & Payment */}
@@ -572,6 +435,7 @@ const CheckoutFlowInner = ({
                 placeholder="Full Name"
                 value={shippingDetails.fullName}
                 onChange={handleInputChange}
+                disabled={isProcessing}
                 className="w-full p-4 rounded-xl border-4 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-bold focus:border-black focus:outline-none transition-colors"
               />
               <input
@@ -580,6 +444,7 @@ const CheckoutFlowInner = ({
                 placeholder="Email Address"
                 value={shippingDetails.email}
                 onChange={handleInputChange}
+                disabled={isProcessing}
                 className="w-full p-4 rounded-xl border-4 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-bold focus:border-black focus:outline-none transition-colors"
               />
               <input
@@ -588,6 +453,7 @@ const CheckoutFlowInner = ({
                 placeholder="Street Address"
                 value={shippingDetails.address}
                 onChange={handleInputChange}
+                disabled={isProcessing}
                 className="w-full p-4 rounded-xl border-4 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-bold focus:border-black focus:outline-none transition-colors"
               />
               <input
@@ -596,6 +462,7 @@ const CheckoutFlowInner = ({
                 placeholder="Apartment, Suite, Unit, etc. (Optional)"
                 value={shippingDetails.address2}
                 onChange={handleInputChange}
+                disabled={isProcessing}
                 className="w-full p-4 rounded-xl border-4 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-bold focus:border-black focus:outline-none transition-colors"
               />
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -605,22 +472,25 @@ const CheckoutFlowInner = ({
                   placeholder="City"
                   value={shippingDetails.city}
                   onChange={handleInputChange}
+                disabled={isProcessing}
                   className="col-span-1 p-4 rounded-xl border-4 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-bold focus:border-black focus:outline-none transition-colors"
                 />
                 <input
                   type="text"
                   name="state"
-                  placeholder="State / Prov"
+                  placeholder="U.S. state"
                   value={shippingDetails.state}
                   onChange={handleInputChange}
+                disabled={isProcessing}
                   className="col-span-1 p-4 rounded-xl border-4 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-bold focus:border-black focus:outline-none transition-colors"
                 />
                 <input
                   type="text"
                   name="zip"
-                  placeholder="ZIP / Postal"
+                  placeholder="U.S. ZIP code"
                   value={shippingDetails.zip}
                   onChange={handleInputChange}
+                disabled={isProcessing}
                   className="col-span-1 p-4 rounded-xl border-4 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-bold focus:border-black focus:outline-none transition-colors"
                 />
               </div>
@@ -634,9 +504,9 @@ const CheckoutFlowInner = ({
                 <Truck className="w-6 h-6 text-slate-900 dark:text-white" />
                 <h3 className="text-xl font-display font-black text-slate-900 dark:text-white uppercase">Shipping</h3>
               </div>
-              {subtotal < 15 ? (
+              {totalQuantity < 3 ? (
                 <div className="text-sm font-bold text-amber-600 dark:text-amber-500 bg-amber-50 dark:bg-amber-900/30 px-3 py-1.5 rounded-lg border-2 border-amber-200 dark:border-amber-800">
-                  Add ${(15 - subtotal).toFixed(2)} more for <span className="uppercase text-amber-700 dark:text-amber-400 font-black">Free Standard Shipping!</span>
+                  Choose 3 or 5 sheets for <span className="uppercase text-amber-700 dark:text-amber-400 font-black">Free Standard Shipping!</span>
                 </div>
               ) : (
                 <div className="text-sm font-bold text-green-600 dark:text-green-400 bg-green-50 dark:bg-green-900/30 px-3 py-1.5 rounded-lg border-2 border-green-200 dark:border-green-800">
@@ -648,6 +518,7 @@ const CheckoutFlowInner = ({
               {shippingOptions.map((shippingOption) => (
                 <button
                   key={shippingOption.id}
+                  disabled={isProcessing}
                   onClick={() => setShipping(shippingOption.id)}
                   className={`
                     w-full p-4 rounded-xl border-4 text-left transition-all relative
@@ -685,16 +556,17 @@ const CheckoutFlowInner = ({
                 placeholder="Enter promo code"
                 value={promoCodeInput}
                 onChange={(e) => setPromoCodeInput(e.target.value)}
-                disabled={isPromoApplied}
+                disabled={isPromoApplied || isProcessing}
                 className="flex-1 p-3 rounded-xl border-4 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-bold focus:border-black focus:outline-none transition-colors"
               />
               {!isPromoApplied ? (
                 <button
+                  disabled={isProcessing}
                   type="button"
                   onClick={() => {
                     const code = promoCodeInput.trim().toUpperCase();
                     const rate = getPromoDiscountRate(code);
-                    if (code === 'PAWTEST' || rate > 0) {
+                    if (rate > 0) {
                       setAppliedPromo(code);
                       setPromoError('');
                     } else if (code) {
@@ -709,6 +581,7 @@ const CheckoutFlowInner = ({
                 </button>
               ) : (
                 <button
+                  disabled={isProcessing}
                   type="button"
                   onClick={() => {
                     setAppliedPromo('');
@@ -726,9 +599,7 @@ const CheckoutFlowInner = ({
             )}
             {isPromoApplied && (
               <p className="text-green-600 font-bold text-sm mt-2">
-                {appliedPromo.toUpperCase() === 'PAWTEST'
-                  ? 'Promo code applied: $0.50 test pricing active!'
-                  : `Promo code ${appliedPromo.toUpperCase()} applied (${Math.round(getPromoDiscountRate(appliedPromo) * 100)}% discount)!`}
+                {`Promo code ${appliedPromo.toUpperCase()} applied (${Math.round(getPromoDiscountRate(appliedPromo) * 100)}% discount)!`}
               </p>
             )}
           </div>
@@ -749,14 +620,9 @@ const CheckoutFlowInner = ({
               {isPromoApplied && (
                 <div className="flex justify-between font-bold text-green-700">
                   <span>
-                    Promo Code ({appliedPromo.toUpperCase()}
-                    {appliedPromo.toUpperCase() === 'PAWTEST' ? '' : ` - ${Math.round(getPromoDiscountRate(appliedPromo) * 100)}% OFF`})
+                    Promo Code ({appliedPromo.toUpperCase()})
                   </span>
-                  <span>
-                    -${(appliedPromo.toUpperCase() === 'PAWTEST' 
-                      ? ((subtotal + shippingPrice) - 0.50) 
-                      : (subtotal * getPromoDiscountRate(appliedPromo))).toFixed(2)}
-                  </span>
+                  <span>-${(Math.round(Math.round(subtotal * 100) * getPromoDiscountRate(appliedPromo)) / 100).toFixed(2)}</span>
                 </div>
               )}
               <div className="border-t-2 border-black pt-4 flex justify-between text-2xl sm:text-3xl font-display font-black text-slate-900 mt-4">
@@ -785,6 +651,7 @@ const CheckoutFlowInner = ({
 
       <div className="flex items-center justify-between pt-6 border-t-4 border-slate-100 dark:border-slate-800">
         <button
+          disabled={isProcessing}
           onClick={onBack}
           className="btn-secondary flex items-center gap-2"
         >
@@ -821,25 +688,27 @@ const CheckoutFlowInner = ({
 }
 
 const CheckoutFlow = (props) => {
+  const primarySize = props.customization?.size || 'medium';
+  const initialQty = props.customization?.quantity || 1;
+
   const [quantities, setQuantities] = useState({
-    small: props.customization.size === 'small' ? 1 : 0,
-    medium: props.customization.size === 'medium' ? 1 : 0,
-    large: props.customization.size === 'large' ? 1 : 0
+    small: primarySize === 'small' ? initialQty : 0,
+    medium: primarySize === 'medium' ? initialQty : 0,
+    large: primarySize === 'large' ? initialQty : 0
   })
   const [shipping, setShipping] = useState('standard')
   const [stripePromise, setStripePromise] = useState(() => cachedStripePromise)
   const [keyError, setKeyError] = useState(null)
 
   useEffect(() => {
-    const primarySize = props.customization.size || 'medium';
-    setQuantities(prev => {
-      if (prev[primarySize] > 0) return prev;
-      return {
-        ...prev,
-        [primarySize]: 1
-      };
+    const size = props.customization?.size || 'medium';
+    const qty = props.customization?.quantity || 1;
+    setQuantities({
+      small: size === 'small' ? qty : 0,
+      medium: size === 'medium' ? qty : 0,
+      large: size === 'large' ? qty : 0
     });
-  }, [props.customization.size]);
+  }, [props.customization?.size, props.customization?.quantity]);
 
   useEffect(() => {
     if (stripePromise) return;
@@ -876,56 +745,33 @@ const CheckoutFlow = (props) => {
       });
   }, [stripePromise]);
 
-  const sizes = [
-    { id: 'small', name: 'Small', size: '3" × 3"', price: 7.99 },
-    { id: 'medium', name: 'Medium', size: '4" × 4"', price: 8.99 },
-    { id: 'large', name: 'Large', size: '5.5" × 5.5"', price: 11.99 }
-  ]
-
-  const getDiscountPercent = (qty) => {
-    if (qty >= 10) return 0.35;
-    if (qty >= 5) return 0.25;
-    if (qty >= 3) return 0.15;
-    if (qty >= 2) return 0.10;
-    return 0;
-  }
-
+  const sizes = SIZES
   const totalQuantity = quantities.small + quantities.medium + quantities.large
-  
-  const discountPercent = getDiscountPercent(totalQuantity)
-  const subtotalBeforeDiscount = 
-    (quantities.small * 7.99) +
-    (quantities.medium * 8.99) +
-    (quantities.large * 11.99)
-  const discountAmount = subtotalBeforeDiscount * discountPercent
-  const subtotal = subtotalBeforeDiscount - discountAmount
-
+  const activeSize = sizes.find(size => quantities[size.id] > 0)?.id || 'medium'
+  const quote = quoteSheets(activeSize, totalQuantity)
+  const subtotalBeforeDiscount = 14.99 * totalQuantity
+  const subtotal = quote.subtotal
+  const discountAmount = (Math.round(subtotalBeforeDiscount * 100) - Math.round(subtotal * 100)) / 100
+  const discountPercent = discountAmount / subtotalBeforeDiscount
   const shippingOptions = [
-    { id: 'standard', name: 'Standard', time: '5-7 business days', price: subtotal >= 15 ? 0 : 4.29 },
-    { id: 'express', name: 'Express', time: '2-3 business days', price: 7.99 },
-    { id: 'overnight', name: 'Overnight', time: 'Next business day', price: 15.99 }
+    { id: 'standard', name: 'U.S. standard letter shipping', time: 'Estimated 5–7 business days after production · Email tracking updates', price: quote.shipping }
   ]
-  const shippingPrice = shippingOptions.find(s => s.id === shipping)?.price ?? (subtotal >= 15 ? 0 : 4.29)
-  
+  const shippingPrice = quote.shipping
+
   const [promoCodeInput, setPromoCodeInput] = useState(() => {
     const tracking = getTrackingData();
-    return tracking.appliedPromo || '';
+    return getPromoDiscountRate(tracking.appliedPromo) > 0 ? tracking.appliedPromo : '';
   })
   const [appliedPromo, setAppliedPromo] = useState(() => {
     const tracking = getTrackingData();
-    return tracking.appliedPromo || '';
+    return getPromoDiscountRate(tracking.appliedPromo) > 0 ? tracking.appliedPromo : '';
   })
   const [promoError, setPromoError] = useState('')
   
-  const isTestPromo = appliedPromo.toUpperCase() === 'PAWTEST'
   const promoDiscountRate = getPromoDiscountRate(appliedPromo)
-  const isPromoApplied = isTestPromo || (appliedPromo !== '' && promoDiscountRate > 0)
-
-  const promoDiscountAmount = isTestPromo
-    ? Math.max(0, (subtotal + shippingPrice) - 0.50)
-    : (subtotal * promoDiscountRate);
-
-  const total = Math.max(0, isTestPromo ? 0.50 : (subtotal - promoDiscountAmount + shippingPrice))
+  const isPromoApplied = appliedPromo !== '' && promoDiscountRate > 0
+  const promoDiscountAmount = Math.round(Math.round(subtotal * 100) * promoDiscountRate) / 100
+  const total = (Math.round(subtotal * 100) - Math.round(promoDiscountAmount * 100) + Math.round(shippingPrice * 100)) / 100
 
   const options = useMemo(() => ({
     mode: 'payment',

@@ -49,7 +49,7 @@ const FAQS = [
     },
     {
         q: 'What size are the stickers?',
-        a: 'We offer small (3" × 3"), medium (4" × 4"), and large (5.5" × 5.5") sizes. All stickers are die-cut to the shape of your pet.'
+        a: 'Choose 2-inch stickers (20 per sheet), 3-inch stickers (9 per sheet), or 4-inch stickers (4 per sheet). Order 1, 3, or 5 sheets with one size and one style. Every sheet repeats the same artwork; size is measured along the longest edge.'
     }
 ];
 

@@ -118,6 +118,20 @@ const AdminDashboard = ({ onBack }) => {
     }
   }
 
+  const saveTracking = async () => {
+    setUpdatingStatus(selectedOrder.orderId)
+    try {
+      const response = await fetch(`${API_BASE_URL}/admin/orders/${selectedOrder.orderId}/tracking`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Admin-Secret': sessionStorage.getItem('admin_secret') },
+        body: JSON.stringify({ trackingReference: selectedOrder.trackingReference || '', trackingUrl: selectedOrder.trackingUrl || '' })
+      })
+      if (!response.ok) throw new Error((await response.json()).detail || 'Could not save tracking')
+      await fetchOrders()
+      alert('Tracking details saved.')
+    } catch (error) { alert(error.message) }
+    finally { setUpdatingStatus(null) }
+  }
+
   const handleToggleArchive = async (orderId, currentArchiveState) => {
     const activeSecret = sessionStorage.getItem('admin_secret')
     if (!activeSecret) return
@@ -619,7 +633,7 @@ const AdminDashboard = ({ onBack }) => {
                     <td className="p-4 font-bold text-sm">
                       {order.items.map((item, idx) => (
                         <div key={idx}>
-                          {item.quantity}x {item.size}
+                          {item.unit === 'sheet' ? `${item.quantity} sheets · ${item.stickerSizeInches}-inch · ${item.stickerCount} stickers` : `${item.quantity}x ${item.size}`}
                         </div>
                       ))}
                     </td>
@@ -706,7 +720,7 @@ const AdminDashboard = ({ onBack }) => {
                   <ul className="divide-y divide-slate-100 dark:divide-slate-700 font-bold">
                     {selectedOrder.items.map((item, idx) => (
                       <li key={idx} className="py-2 flex justify-between">
-                        <span>{item.quantity}x {item.size} sticker</span>
+                        <span>{item.unit === 'sheet' ? `${item.quantity} sheets · ${item.stickerSizeInches}-inch · ${item.stickerCount} stickers` : `${item.quantity}x ${item.size} sticker`}</span>
                       </li>
                     ))}
                   </ul>
@@ -731,6 +745,14 @@ const AdminDashboard = ({ onBack }) => {
                 </div>
 
                 <div>
+                  {selectedOrder.catalogVersion === 'sheets-v1' && <div className="mb-5 space-y-2">
+                    <p className="font-bold">Style: {selectedOrder.styleId} · {selectedOrder.sheetCount} sheets · {selectedOrder.stickerCount} stickers</p>
+                    <p className="text-sm">Shipping charged: ${((selectedOrder.pricing?.shippingCents || 0) / 100).toFixed(2)} · Payment: {selectedOrder.paymentStatus}</p>
+                    <label className="block text-sm font-bold">Letter-Track reference<input className="block w-full border-2 p-2 text-black" value={selectedOrder.trackingReference || ''} onChange={e => setSelectedOrder(prev => ({ ...prev, trackingReference: e.target.value }))} /></label>
+                    <label className="block text-sm font-bold">Letter-Track link<input className="block w-full border-2 p-2 text-black" type="url" value={selectedOrder.trackingUrl || ''} onChange={e => setSelectedOrder(prev => ({ ...prev, trackingUrl: e.target.value }))} /></label>
+                    <button disabled={updatingStatus === selectedOrder.orderId} onClick={saveTracking} className="btn-secondary">Save tracking</button>
+                    <p className="text-xs">Create the mailing and email updates in Letter-Track, then save its reference here.</p>
+                  </div>}
                   <h4 className="text-xs font-black uppercase text-slate-400 mb-3">Update fulfillment status</h4>
                   <div className="flex flex-wrap gap-2">
                     <button

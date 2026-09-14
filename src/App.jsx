@@ -29,6 +29,7 @@ function App() {
   const [customization, setCustomization] = useState({
     outlineWidth: 2,
     size: 'medium',
+    quantity: 1,
     backgroundColor: 'transparent',
     rotation: 0,
     scale: 1

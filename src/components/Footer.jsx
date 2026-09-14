@@ -32,7 +32,7 @@ const Footer = ({ onNavigate, onOpenContact }) => {
   }
 
   return (
-    <footer className="text-center py-12 border-t-4 border-black bg-white dark:bg-slate-900 px-6 relative mt-16 z-10">
+    <footer className="text-center py-12 pb-24 lg:pb-12 border-t-4 border-black bg-white dark:bg-slate-900 px-6 relative mt-8 z-10">
       <div className="flex justify-center gap-6 mb-8">
         <button
           onClick={handleShare}
