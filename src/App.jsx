@@ -57,21 +57,92 @@ function App() {
     }
   }, [darkMode]);
 
+  const PAGE_MAP = {
+    'how-it-works': 'howItWorks',
+    'howitworks': 'howItWorks',
+    'gallery': 'gallery',
+    'support': 'support',
+    'faq': 'support',
+    'privacy-terms': 'privacy-terms',
+    'refund-shipping': 'refund-shipping',
+    'admin': 'admin'
+  };
+
+  const REVERSE_PAGE_MAP = {
+    howItWorks: 'how-it-works',
+    gallery: 'gallery',
+    support: 'support',
+    'privacy-terms': 'privacy-terms',
+    'refund-shipping': 'refund-shipping',
+    admin: 'admin'
+  };
+
+  const PAGE_METADATA = {
+    home: {
+      title: 'PawPeel - Custom Pet Stickers from Photos | Waterproof Vinyl Stickers',
+      desc: "Turn your pet's cutest photos into custom vinyl stickers! Waterproof, UV-resistant, dishwasher-safe, and printed in vibrant styles. Sheets from $14.99 with free U.S. shipping."
+    },
+    create: {
+      title: 'Make Custom Pet Stickers - Upload & Customize | PawPeel',
+      desc: 'Upload your pet photo and preview custom sticker styles in real-time. Choose from Kawaii, Cartoon, Tactical, and Hypebeast styles.'
+    },
+    howItWorks: {
+      title: 'How It Works - Custom Pet Vinyl Stickers in 3 Steps | PawPeel',
+      desc: 'Learn how PawPeel turns pet photos into die-cut waterproof vinyl stickers in 3 easy steps. Upload, choose a style, and receive your sticker sheets.'
+    },
+    gallery: {
+      title: 'Pet Sticker Gallery - Real Dogs, Cats & Pet Stickers | PawPeel',
+      desc: 'Explore real custom pet vinyl stickers created by PawPeel customers. See cute dogs, cats, and pets in Kawaii, Cartoon, Tactical, and Hypebeast styles.'
+    },
+    support: {
+      title: 'Support & FAQs - Shipping, Durability & Guarantee | PawPeel',
+      desc: 'Get answers to frequently asked questions about PawPeel custom stickers, waterproof durability, shipping times, and our 100% satisfaction guarantee.'
+    },
+    'privacy-terms': {
+      title: 'Privacy Policy & Terms of Service | PawPeel',
+      desc: 'Read PawPeel privacy policy, security standards, and terms of service for ordering custom pet stickers.'
+    },
+    'refund-shipping': {
+      title: 'Refund Policy & Shipping Rates | PawPeel',
+      desc: 'PawPeel shipping speeds, delivery times, and 14-day refund policy details.'
+    },
+    admin: {
+      title: 'Admin Dashboard | PawPeel',
+      desc: 'PawPeel administrative portal.'
+    }
+  };
+
   useEffect(() => {
-    const handleHash = () => {
-      const hash = window.location.hash.replace('#', '')
-      if (hash === 'admin') {
-        setCurrentPage('admin')
-        setShowLanding(false)
-      } else if (hash !== 'admin' && currentPage === 'admin') {
-        setCurrentPage('home')
-        setShowLanding(true)
+    const metaKey = (!showLanding && currentPage === 'home') ? 'create' : (PAGE_METADATA[currentPage] ? currentPage : 'home');
+    const meta = PAGE_METADATA[metaKey];
+    if (meta) {
+      document.title = meta.title;
+      const metaDesc = document.querySelector('meta[name="description"]');
+      if (metaDesc) {
+        metaDesc.setAttribute('content', meta.desc);
       }
     }
-    handleHash()
-    window.addEventListener('hashchange', handleHash)
-    return () => window.removeEventListener('hashchange', handleHash)
-  }, [currentPage]);
+  }, [currentPage, showLanding]);
+
+  useEffect(() => {
+    const handleHash = () => {
+      const cleanHash = window.location.hash.replace(/^#\/?/, '').toLowerCase();
+      if (PAGE_MAP[cleanHash]) {
+        const targetPage = PAGE_MAP[cleanHash];
+        setCurrentPage(targetPage);
+        setShowLanding(false);
+      } else if (cleanHash === 'create') {
+        setCurrentPage('home');
+        setShowLanding(false);
+      } else if (cleanHash === '' || cleanHash === 'home') {
+        setCurrentPage('home');
+        setShowLanding(true);
+      }
+    };
+    handleHash();
+    window.addEventListener('hashchange', handleHash);
+    return () => window.removeEventListener('hashchange', handleHash);
+  }, []);
 
   const toggleDarkMode = () => {
     setDarkMode(!darkMode);
@@ -80,13 +151,15 @@ function App() {
   const navigate = (page) => {
     setCurrentPage(page);
     setShowLanding(page === 'home');
+    const targetHash = REVERSE_PAGE_MAP[page] ? `#${REVERSE_PAGE_MAP[page]}` : '';
+    if (window.location.hash !== targetHash) {
+      window.history.pushState(null, '', targetHash || window.location.pathname + window.location.search);
+    }
     window.scrollTo(0, 0);
   };
 
   const goHome = () => {
-    if (window.location.hash === '#admin') {
-      window.history.pushState(null, '', window.location.pathname + window.location.search);
-    }
+    window.history.pushState(null, '', window.location.pathname + window.location.search);
     setShowLanding(true);
     setCurrentPage('home');
     setCurrentStep(1);
@@ -99,6 +172,7 @@ function App() {
     setShowLanding(false);
     setCurrentPage('home');
     setCurrentStep(1);
+    window.history.pushState(null, '', '#create');
     window.scrollTo(0, 0);
   };
 

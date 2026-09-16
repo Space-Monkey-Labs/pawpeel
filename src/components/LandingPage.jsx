@@ -261,14 +261,14 @@ const LandingPage = ({ onStart, darkMode, toggleDarkMode, onNavigate }) => {
               <div className="speech-bubble-tail-white"></div>
             </div>
             <div className="px-5 py-2 rounded-full bg-accent border-4 border-black font-display font-black text-black text-sm uppercase tracking-widest bg-dots text-white/20">
-              <span className="text-black relative z-10">NEW: KAWAII PACK!</span>
+              <span className="text-black relative z-10">Custom Pet Vinyl Stickers ✨</span>
             </div>
           </div>
           <h1 className="font-display text-5xl leading-[1.05] mb-6 font-black tracking-tight text-slate-900 dark:text-white">
             Your pet. On <span className="bg-secondary px-2 py-1 border-4 border-black inline-block -rotate-2 shadow-hard text-slate-900">everything.</span>
           </h1>
           <p className="text-slate-700 dark:text-slate-300 text-lg mb-10 font-bold px-4 leading-snug">
-            Upload one photo. We turn it into glossy, waterproof vinyl and mail it to you.
+            Upload one pet photo. We turn it into glossy, waterproof custom vinyl stickers and mail them right to you.
           </p>
           <div className="relative inline-block w-full">
             <div className="absolute -top-4 -right-2 z-10 rotate-12">
@@ -350,7 +350,7 @@ const LandingPage = ({ onStart, darkMode, toggleDarkMode, onNavigate }) => {
                       
                       <div className={`aspect-square rounded-sticker border-4 border-black ${style.bgClass} mb-4 overflow-hidden relative`}>
                         <img
-                          alt={`${style.name} Style`}
+                          alt={`${style.name} style custom pet vinyl sticker sample`}
                           className="w-full h-full object-cover transition-transform duration-300 hover:scale-105"
                           src={style.img}
                           loading="lazy"
@@ -447,7 +447,7 @@ const LandingPage = ({ onStart, darkMode, toggleDarkMode, onNavigate }) => {
                     <div className="flex items-center gap-4">
                       <div className="w-14 h-14 border-4 border-black rounded-full overflow-hidden rotate-6 shadow-hard flex-shrink-0">
                         <img
-                          alt={review.name}
+                          alt={`${review.name} custom pet sticker review`}
                           className="w-full h-full object-cover"
                           src={review.img}
                           loading="lazy"
@@ -484,6 +484,59 @@ const LandingPage = ({ onStart, darkMode, toggleDarkMode, onNavigate }) => {
                   aria-label={`Go to review ${idx + 1}`}
                 />
               ))}
+            </div>
+          </div>
+        </section>
+
+        {/* Pet Types & Durability Showcase */}
+        <section className="mb-16">
+          <div className="flex items-center justify-center gap-4 mb-8">
+            <span className="w-10 h-2 bg-black rounded-full"></span>
+            <h2 className="font-display text-3xl font-black uppercase italic text-slate-900 dark:text-white text-center">
+              Custom Dog &amp; Cat Stickers
+            </h2>
+            <span className="w-10 h-2 bg-black rounded-full"></span>
+          </div>
+
+          <div className="space-y-6">
+            <div className="bg-white dark:bg-slate-800 border-4 border-black rounded-sticker p-6 shadow-hard rotate-[-1deg]">
+              <div className="flex items-center gap-3 mb-3">
+                <span className="text-3xl">🐶</span>
+                <h3 className="font-display font-black text-xl text-slate-900 dark:text-white">Custom Dog Stickers</h3>
+              </div>
+              <p className="text-slate-700 dark:text-slate-300 font-bold text-sm leading-relaxed">
+                From golden retrievers and French bulldogs to beloved rescue mutts, turn your dog's goofy grin or noble pose into durable die-cut vinyl stickers. Perfect for food bowls, car bumpers, dog treat jars, and travel crates.
+              </p>
+            </div>
+
+            <div className="bg-white dark:bg-slate-800 border-4 border-black rounded-sticker p-6 shadow-hard rotate-[1deg]">
+              <div className="flex items-center gap-3 mb-3">
+                <span className="text-3xl">🐱</span>
+                <h3 className="font-display font-black text-xl text-slate-900 dark:text-white">Custom Cat Stickers</h3>
+              </div>
+              <p className="text-slate-700 dark:text-slate-300 font-bold text-sm leading-relaxed">
+                Immortalize your cat's royal sass, cute whiskers, and playful curiosity. Whether in cute Kawaii or bold Cartoon style, our stickers look incredible on phone cases, laptops, notebooks, and Hydro Flasks.
+              </p>
+            </div>
+
+            <div className="bg-accent border-4 border-black rounded-sticker p-6 shadow-hard">
+              <h3 className="font-display font-black text-xl text-slate-900 mb-3 text-center uppercase">
+                Built For Real Life 💧
+              </h3>
+              <div className="grid grid-cols-2 gap-3 text-xs font-black uppercase text-slate-900">
+                <div className="bg-white p-3 border-2 border-black rounded-xl text-center shadow-sm flex items-center justify-center">
+                  100% Dishwasher Safe
+                </div>
+                <div className="bg-white p-3 border-2 border-black rounded-xl text-center shadow-sm flex items-center justify-center">
+                  UV &amp; Sun Fade Proof
+                </div>
+                <div className="bg-white p-3 border-2 border-black rounded-xl text-center shadow-sm flex items-center justify-center">
+                  Scratch Resistant
+                </div>
+                <div className="bg-white p-3 border-2 border-black rounded-xl text-center shadow-sm flex items-center justify-center">
+                  Peels Residue-Free
+                </div>
+              </div>
             </div>
           </div>
         </section>
