@@ -33,12 +33,29 @@ os.environ["TELEGRAM_CHAT_ID"] = "mock_chat_id"
 os.environ["ADMIN_SECRET"] = "mock_admin_secret"
 os.environ["RESEND_API_KEY"] = "mock_resend"
 os.environ["STRIPE_SECRET_KEY"] = "mock_stripe"
+os.environ["GCP_BUDGET_WEBHOOK_SECRET"] = "mock_budget_secret"
 
+from fastapi import HTTPException
 from main import app, notified_alerts_cache, gcp_budget_webhook
+
+class _BudgetRequest:
+    def __init__(self, token="mock_budget_secret"):
+        self.query_params = {"token": token} if token else {}
+        self.headers = {}
+
+def _budget(payload, token="mock_budget_secret"):
+    return asyncio.run(gcp_budget_webhook(payload, _BudgetRequest(token)))
 
 class TestBillingAlertWebhook(unittest.TestCase):
     def setUp(self):
         notified_alerts_cache.clear()
+
+    def test_rejects_missing_token(self):
+        from main import PubSubMessage
+        payload = PubSubMessage(message={"data": ""}, subscription="projects/pawpeel/subscriptions/budget-sub")
+        with self.assertRaises(HTTPException) as caught:
+            _budget(payload, token="")
+        self.assertEqual(caught.exception.status_code, 401)
 
     @patch("main.db", None) # Disable Firestore for in-memory test
     @patch("requests.post")
@@ -60,7 +77,7 @@ class TestBillingAlertWebhook(unittest.TestCase):
             subscription="projects/pawpeel/subscriptions/budget-sub"
         )
         
-        response = asyncio.run(gcp_budget_webhook(payload))
+        response = _budget(payload)
         
         # Verify it skipped sending Telegram message
         self.assertTrue(response["ok"])
@@ -91,14 +108,14 @@ class TestBillingAlertWebhook(unittest.TestCase):
         )
         
         # 1. Send first alert
-        response1 = asyncio.run(gcp_budget_webhook(payload))
+        response1 = _budget(payload)
         
         self.assertTrue(response1["ok"])
         mock_post.assert_called_once()
         mock_post.reset_mock()
         
         # 2. Send second alert (periodic repeat of same threshold)
-        response2 = asyncio.run(gcp_budget_webhook(payload))
+        response2 = _budget(payload)
         self.assertTrue(response2["ok"])
         self.assertEqual(response2["message"], "Already notified (Memory)")
         mock_post.assert_not_called()
@@ -134,14 +151,14 @@ class TestBillingAlertWebhook(unittest.TestCase):
         )
         
         # First call (not exists)
-        response1 = asyncio.run(gcp_budget_webhook(payload))
+        response1 = _budget(payload)
         self.assertTrue(response1["ok"])
         mock_post.assert_called_once()
         mock_post.reset_mock()
         
         # Mock that doc now exists
         mock_doc.exists = True
-        response2 = asyncio.run(gcp_budget_webhook(payload))
+        response2 = _budget(payload)
         self.assertTrue(response2["ok"])
         self.assertEqual(response2["message"], "Already notified (Firestore)")
         mock_post.assert_not_called()

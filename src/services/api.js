@@ -88,6 +88,7 @@ export const processImageWithProgress = async (imageFile, styleId = 'tactical', 
                         }
                         if (payload.step === 'complete' && payload.image) {
                             finalImageUri = payload.image
+                            // Private storage path (stickers/<id>.png) or a legacy public https URL.
                             if (payload.image_url) {
                                 finalFirebaseUrl = payload.image_url
                             }

@@ -1,6 +1,6 @@
 import { getApiUrl } from './apiConfig';
 
-// Simulates an API call to process an order
+// Confirms a paid order with the backend /order endpoint.
 export const processOrder = async (orderDetails) => {
     const apiUrl = getApiUrl('/order');
         
