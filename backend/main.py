@@ -12,7 +12,7 @@ import requests
 from dotenv import load_dotenv
 from fastapi import FastAPI, UploadFile, File, Form, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import Response, StreamingResponse
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 import uvicorn
 import uuid
 import firebase_admin
@@ -28,6 +28,17 @@ import stripe
 from config import STYLE_PROMPTS
 from generate import generate_sticker
 from postprocess import green_to_transparent
+from security import (
+    RateLimitBackendError,
+    allow_action,
+    allowed_origins,
+    budget_webhook_authorized,
+    client_ip,
+    generation_test_bypass_enabled,
+    is_legacy_storage_url,
+    is_private_artwork_path,
+    secrets_equal,
+)
 
 # Load .env from parent directory
 env_path = Path(__file__).resolve().parent.parent / '.env'
@@ -38,47 +49,134 @@ app = FastAPI()
 firebase_app = None
 db = None
 bucket = None
+_firebase_credential_info = None
+_signing_credentials = None
+MAX_ARTWORK_BYTES = 15 * 1024 * 1024
 
 def init_firebase():
-    global firebase_app, db, bucket
+    """Load Firebase only from FIREBASE_CREDENTIALS (service-account JSON). Never from a key file."""
+    global firebase_app, db, bucket, _firebase_credential_info, _signing_credentials
+    _firebase_credential_info = None
+    _signing_credentials = None
+    raw = os.getenv("FIREBASE_CREDENTIALS")
+    if not raw or not raw.strip():
+        print("Warning: FIREBASE_CREDENTIALS is not set. Firebase is disabled.")
+        return
     try:
-        cred = None
-        cred_path = Path(__file__).resolve().parent / "firebase-adminsdk.json"
-        
-        # 1. Try to load from environment variable (best for Railway/Production)
-        firebase_creds_json = os.getenv("FIREBASE_CREDENTIALS")
-        if firebase_creds_json:
-            import json
-            cred_dict = json.loads(firebase_creds_json)
-            cred = credentials.Certificate(cred_dict)
-            print("Loaded Firebase credentials from FIREBASE_CREDENTIALS environment variable.")
-        # 2. Fallback to local file (best for local development)
-        elif cred_path.exists():
-            cred = credentials.Certificate(str(cred_path))
-            print("Loaded Firebase credentials from local file.")
-            
-        if cred:
-            storage_bucket = os.getenv("FIREBASE_STORAGE_BUCKET")
-            if storage_bucket:
-                firebase_app = firebase_admin.initialize_app(cred, {
-                    'storageBucket': storage_bucket
-                })
-                db = firestore.client()
-                bucket = storage.bucket()
-                print("Firebase initialized successfully.")
-            else:
-                print("Warning: FIREBASE_STORAGE_BUCKET not set in .env")
-        else:
-            print("Warning: Neither FIREBASE_CREDENTIALS env var nor firebase-adminsdk.json found. Firebase disabled.")
-    except Exception as e:
-        print(f"Failed to initialize Firebase: {e}")
+        cred_dict = json.loads(raw)
+    except json.JSONDecodeError:
+        print("Warning: FIREBASE_CREDENTIALS is not valid JSON. Firebase is disabled.")
+        return
+    if not isinstance(cred_dict, dict) or not cred_dict.get("private_key") or not cred_dict.get("client_email"):
+        print("Warning: FIREBASE_CREDENTIALS must be a service account JSON object. Firebase is disabled.")
+        return
+    storage_bucket = os.getenv("FIREBASE_STORAGE_BUCKET")
+    if not storage_bucket:
+        print("Warning: FIREBASE_STORAGE_BUCKET is not set. Firebase is disabled.")
+        return
+    try:
+        cred = credentials.Certificate(cred_dict)
+        firebase_app = firebase_admin.initialize_app(cred, {"storageBucket": storage_bucket})
+        db = firestore.client()
+        bucket = storage.bucket()
+        _firebase_credential_info = cred_dict
+        print("Firebase initialized successfully.")
+    except Exception as exc:
+        _firebase_credential_info = None
+        print(f"Failed to initialize Firebase ({type(exc).__name__}).")
 
 init_firebase()
 
-# Allow CORS
+def _signing_creds():
+    global _signing_credentials
+    if _signing_credentials is None and isinstance(_firebase_credential_info, dict):
+        from google.oauth2 import service_account
+        _signing_credentials = service_account.Credentials.from_service_account_info(_firebase_credential_info)
+    return _signing_credentials
+
+def upload_private_sticker(data: bytes, content_type: str = "image/png") -> str | None:
+    """Store a sticker privately and return its object path. Does not make the object public."""
+    if bucket is None or not data:
+        return None
+    name = f"stickers/{uuid.uuid4()}.png"
+    try:
+        blob = bucket.blob(name)
+        blob.cache_control = "private, max-age=3600"
+        blob.upload_from_string(data, content_type=content_type or "image/png", timeout=15)
+        print(f"Sticker stored privately as {name}")
+        return name
+    except Exception as exc:
+        print(f"Firebase Storage upload failed ({type(exc).__name__}).")
+        return None
+
+def artwork_blob(image_ref: str | None):
+    """Resolve a stored path or one of our bucket URLs to a private blob. None if it is not ours."""
+    if bucket is None or not isinstance(image_ref, str) or not image_ref:
+        return None
+    from urllib.parse import unquote, urlparse
+    name = None
+    if is_private_artwork_path(image_ref):
+        name = image_ref
+    elif image_ref.startswith("https://"):
+        parsed = urlparse(image_ref)
+        host = (parsed.hostname or "").lower()
+        if host == "storage.googleapis.com":
+            path = unquote(parsed.path).lstrip("/")
+            prefix = f"{bucket.name}/"
+            if path.startswith(prefix):
+                name = path[len(prefix):]
+        elif host == "firebasestorage.googleapis.com":
+            path = unquote(parsed.path)
+            marker = f"/b/{bucket.name}/o/"
+            if marker in path:
+                name = path.split(marker, 1)[1]
+    if not name or ".." in name.split("/") or not name.startswith("stickers/"):
+        return None
+    return bucket.blob(name)
+
+def artwork_view_url(image_ref: str | None) -> str | None:
+    """Browser-usable URL: a short-lived signed URL for our objects, otherwise a legacy https URL."""
+    if not isinstance(image_ref, str) or not image_ref:
+        return None
+    blob = artwork_blob(image_ref)
+    creds = _signing_creds()
+    if blob is not None and creds is not None:
+        try:
+            from datetime import timedelta
+            return blob.generate_signed_url(
+                version="v4",
+                expiration=timedelta(hours=12),
+                method="GET",
+                credentials=creds,
+            )
+        except Exception as exc:
+            print(f"Could not create a signed artwork URL ({type(exc).__name__}).")
+    if image_ref.startswith("https://") and len(image_ref) <= 2000:
+        return image_ref
+    return None
+
+def enforce_generation_limit(request: Request) -> None:
+    ip = client_ip(request)
+    try:
+        allowed = allow_action(db, "generate", ip, limit=5, window_seconds=60)
+    except RateLimitBackendError as exc:
+        print(f"Generation rate limit unavailable ({exc}).")
+        raise HTTPException(503, "Image generation is temporarily unavailable. Please try again shortly.")
+    if not allowed:
+        raise HTTPException(429, "Too many image generation requests. Please wait a minute before trying again.")
+
+@app.middleware("http")
+async def contact_body_limit(request: Request, call_next):
+    if request.method == "POST" and request.url.path.rstrip("/") == "/contact":
+        length = request.headers.get("content-length")
+        if length and length.isdigit() and int(length) > 16384:
+            return JSONResponse(status_code=413, content={"ok": False, "error": "Message is too large"})
+    return await call_next(request)
+
+# Browser origins only. Stripe and GCP webhooks are server-to-server and do not use CORS.
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=allowed_origins(),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -96,7 +194,25 @@ class ContactMessage(BaseModel):
     message: str
 
 @app.post("/contact")
-async def send_contact(payload: ContactMessage):
+async def send_contact(payload: ContactMessage, request: Request):
+    import re
+    name = payload.name.strip()
+    email = payload.email.strip()
+    message = payload.message.strip()
+    if (
+        not name or len(name) > 100 or any(char in name for char in "\r\n")
+        or len(email) > 200 or re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email) is None
+        or not message or len(message) > 2000
+    ):
+        raise HTTPException(400, "Please check the name, email, and message.")
+    try:
+        allowed = allow_action(db, "contact", client_ip(request), limit=5, window_seconds=600)
+    except RateLimitBackendError as exc:
+        print(f"Contact rate limit unavailable ({exc}).")
+        raise HTTPException(503, "Contact form is temporarily unavailable.")
+    if not allowed:
+        raise HTTPException(429, "Too many messages. Please wait a few minutes and try again.")
+
     token = os.getenv("TELEGRAM_BOT_TOKEN")
     chat_id = os.getenv("TELEGRAM_CHAT_ID")
     if not token or not chat_id:
@@ -104,9 +220,9 @@ async def send_contact(payload: ContactMessage):
 
     text = (
         f"📬 *New PawPeel Message*\n\n"
-        f"👤 *Name:* {payload.name}\n"
-        f"✉️ *Email:* {payload.email}\n\n"
-        f"💬 *Message:*\n{payload.message}"
+        f"👤 *Name:* {name}\n"
+        f"✉️ *Email:* {email}\n\n"
+        f"💬 *Message:*\n{message}"
     )
     try:
         resp = requests.post(
@@ -116,9 +232,9 @@ async def send_contact(payload: ContactMessage):
         )
         resp.raise_for_status()
         return {"ok": True}
-    except Exception as e:
-        print(f"Telegram send failed: {e}")
-        return {"ok": False, "error": str(e)}
+    except Exception as exc:
+        print(f"Telegram send failed ({type(exc).__name__}).")
+        return {"ok": False, "error": "Could not send the message."}
 
 # --- Orders and Stripe Payment ---
 
@@ -146,29 +262,6 @@ class OrderPayload(BaseModel):
     total: float
     imageUrl: str | None = None
     promoCode: str | None = None
-
-# --- InMemory IP-Based Rate Limiter ---
-import time
-from collections import defaultdict
-
-class InMemoryRateLimiter:
-    def __init__(self, limit: int, window: int):
-        self.limit = limit
-        self.window = window
-        self.requests = defaultdict(list)
-
-    def is_allowed(self, ip: str) -> bool:
-        now = time.time()
-        # Keep only requests within the sliding window
-        self.requests[ip] = [t for t in self.requests[ip] if now - t < self.window]
-        if len(self.requests[ip]) >= self.limit:
-            return False
-        self.requests[ip].append(now)
-        return True
-
-# Rate limit: max 5 generations per minute per IP
-generation_limiter = InMemoryRateLimiter(limit=5, window=60)
-
 
 # --- Reusable Order Fulfillment Helper ---
 async def fulfill_order(order_id: str, data: dict, total_amount: float):
@@ -450,7 +543,8 @@ async def create_payment_intent(payload: dict):
         if not isinstance(shipping.get(key), str) or not shipping[key].strip() or len(shipping[key]) > 200:
             raise HTTPException(400, "Complete your U.S. shipping details.")
     image_url = payload.get("imageUrl")
-    if not isinstance(image_url, str) or not image_url.startswith("https://") or len(image_url) > 500:
+    from security import artwork_reference_ok
+    if not artwork_reference_ok(image_url):
         raise HTTPException(400, "Please generate and approve your sticker artwork before checkout.")
     # Reject a stale browser quote instead of silently charging a different amount.
     try:
@@ -525,6 +619,12 @@ async def stripe_webhook(request: Request):
 
     return {"status": "success"}
 
+def _complete_event(data_uri: str, image_ref: str | None) -> str:
+    payload = {"step": "complete", "message": "Done!", "progress": 100, "image": data_uri}
+    if image_ref:
+        payload["image_url"] = image_ref
+    return f"data: {json.dumps(payload)}\n\n"
+
 @app.post("/v2/generate")
 async def generate(
     request: Request,
@@ -533,9 +633,7 @@ async def generate(
     pet_type: str = Form("pet"),
     transparent: bool = Form(True),
 ):
-    ip = request.client.host if request.client else "unknown"
-    if not generation_limiter.is_allowed(ip):
-        raise HTTPException(status_code=429, detail="Too many image generation requests. Please wait a minute before trying again.")
+    enforce_generation_limit(request)
 
     if style not in STYLE_PROMPTS:
         raise HTTPException(400, f"Unknown style '{style}'. Available: {list(STYLE_PROMPTS)}")
@@ -562,14 +660,12 @@ async def process_image(
     style: str = Form("tactical"),
     pet_type: str = Form("dog"),
 ):
-    ip = request.client.host if request.client else "unknown"
-    if not generation_limiter.is_allowed(ip):
-        raise HTTPException(status_code=429, detail="Too many image generation requests. Please wait a minute before trying again.")
+    enforce_generation_limit(request)
 
-    if style == "test_bypass":
-        print("Bypassing generation for testing.")
+    if style == "test_bypass" and generation_test_bypass_enabled():
+        print("Generation test bypass is enabled for this environment.")
         image_data = await file.read()
-        return Response(content=image_data, media_type=file.content_type)
+        return Response(content=image_data, media_type=file.content_type or "application/octet-stream")
 
     if style not in STYLE_PROMPTS:
         raise HTTPException(400, f"Unknown style '{style}'. Available: {list(STYLE_PROMPTS)}")
@@ -594,11 +690,10 @@ async def process_image_stream(
     style: str = Form("tactical"),
     pet_type: str = Form("dog"),
 ):
-    ip = request.client.host if request.client else "unknown"
-    if not generation_limiter.is_allowed(ip):
-        raise HTTPException(status_code=429, detail="Too many image generation requests. Please wait a minute before trying again.")
+    enforce_generation_limit(request)
 
     photo_bytes = await file.read()
+    bypass = style == "test_bypass" and generation_test_bypass_enabled()
 
     async def event_generator():
         def send_event(step: str, message: str, progress: int, image: str | None = None):
@@ -607,31 +702,12 @@ async def process_image_stream(
                 payload["image"] = image
             return f"data: {json.dumps(payload)}\n\n"
 
-        if style == "test_bypass":
+        if bypass:
             yield send_event("uploading", "Bypassing generation...", 50)
             base64_img = base64.b64encode(photo_bytes).decode("utf-8")
             data_uri = f"data:{file.content_type or 'image/png'};base64,{base64_img}"
-            
-            firebase_url = None
-            if bucket:
-                try:
-                    ext = Path(file.filename).suffix or ".png" if file.filename else ".png"
-                    blob = bucket.blob(f"stickers/{uuid.uuid4()}{ext}")
-                    blob.upload_from_string(photo_bytes, content_type=file.content_type, timeout=5)
-                    blob.make_public()
-                    firebase_url = blob.public_url
-                except Exception as e:
-                    print(f"Firebase Storage upload failed: {e}")
-                    
-            payload = {
-                "step": "complete",
-                "message": "Done!",
-                "progress": 100,
-                "image": data_uri
-            }
-            if firebase_url:
-                payload["image_url"] = firebase_url
-            yield f"data: {json.dumps(payload)}\n\n"
+            image_ref = upload_private_sticker(photo_bytes, file.content_type or "image/png")
+            yield _complete_event(data_uri, image_ref)
             return
 
         if style not in STYLE_PROMPTS:
@@ -660,32 +736,11 @@ async def process_image_stream(
             # Convert to base64 for immediate frontend rendering
             img_b64 = base64.b64encode(sticker_transparent).decode("utf-8")
             data_uri = f"data:image/png;base64,{img_b64}"
-
-            # Save to Firebase Storage
-            firebase_url = None
-            if bucket:
-                try:
-                    blob = bucket.blob(f"stickers/{uuid.uuid4()}.png")
-                    blob.upload_from_string(sticker_transparent, content_type="image/png", timeout=5)
-                    blob.make_public()
-                    firebase_url = blob.public_url
-                    print(f"Sticker uploaded to Firebase Storage: {firebase_url}")
-                except Exception as e:
-                    print(f"Firebase Storage upload failed: {e}")
-
-            payload = {
-                "step": "complete", 
-                "message": "Done!", 
-                "progress": 100, 
-                "image": data_uri
-            }
-            if firebase_url:
-                payload["image_url"] = firebase_url
-                
-            yield f"data: {json.dumps(payload)}\n\n"
+            image_ref = upload_private_sticker(sticker_transparent, "image/png")
+            yield _complete_event(data_uri, image_ref)
 
         except Exception as e:
-            print(f"Generation failed: {e}")
+            print(f"Generation failed ({type(e).__name__}).")
             yield send_event("error", f"Generation failed: {str(e)}", 100)
 
     return StreamingResponse(event_generator(), media_type="text/event-stream")
@@ -694,7 +749,15 @@ async def process_image_stream(
 
 from fastapi import Header
 
-ADMIN_SECRET = os.getenv("ADMIN_SECRET", "pawpeel-admin-123")
+ADMIN_SECRET = (os.getenv("ADMIN_SECRET") or "").strip()
+if not ADMIN_SECRET:
+    print("ADMIN_SECRET is not set. Admin endpoints will reject every request.")
+if not os.getenv("GCP_BUDGET_WEBHOOK_SECRET"):
+    print("GCP_BUDGET_WEBHOOK_SECRET is not set. The budget webhook will reject every request.")
+
+def require_admin(provided: str | None) -> None:
+    if not secrets_equal(provided, ADMIN_SECRET):
+        raise HTTPException(401, "Unauthorized")
 
 class VerifyPayload(BaseModel):
     passcode: str
@@ -704,14 +767,12 @@ class StatusUpdatePayload(BaseModel):
 
 @app.post("/admin/verify")
 async def admin_verify(payload: VerifyPayload):
-    if payload.passcode != ADMIN_SECRET:
-        raise HTTPException(401, "Invalid passcode")
+    require_admin(payload.passcode)
     return {"valid": True}
 
 @app.get("/admin/orders")
 async def get_admin_orders(x_admin_secret: str | None = Header(None)):
-    if x_admin_secret != ADMIN_SECRET:
-        raise HTTPException(401, "Unauthorized")
+    require_admin(x_admin_secret)
     if not db:
         raise HTTPException(500, "Firestore database not initialized")
         
@@ -730,6 +791,15 @@ async def get_admin_orders(x_admin_secret: str | None = Header(None)):
                     data["createdAt"] = data["createdAt"].isoformat()
                 except Exception:
                     data["createdAt"] = str(data["createdAt"])
+            stored_image = data.get("imageUrl")
+            data["imagePath"] = stored_image
+            try:
+                view_url = artwork_view_url(stored_image)
+            except Exception as exc:
+                print(f"Artwork preview URL skipped ({type(exc).__name__}).")
+                view_url = stored_image if isinstance(stored_image, str) and stored_image.startswith("https://") else None
+            if view_url:
+                data["imageUrl"] = view_url
             orders.append(data)
             
             # Aggregate status counts
@@ -758,30 +828,48 @@ async def get_admin_orders(x_admin_secret: str | None = Header(None)):
 
 @app.get("/admin/download-image")
 def download_image(url: str, orderId: str, secret: str):
-    if secret != ADMIN_SECRET:
-        raise HTTPException(401, "Unauthorized")
-    
+    require_admin(secret)
+    import re
+    safe_id = re.sub(r"[^A-Za-z0-9_-]", "", orderId)[:40] or "sticker"
+    disposition = f'attachment; filename="order-{safe_id}-sticker.png"'
+    blob = artwork_blob(url)
+    if blob is not None:
+        try:
+            data = blob.download_as_bytes(timeout=30)
+        except Exception as exc:
+            print(f"Artwork download from storage failed ({type(exc).__name__}).")
+            data = None
+        if data:
+            if len(data) > MAX_ARTWORK_BYTES:
+                raise HTTPException(413, "Artwork is too large")
+            return Response(content=data, media_type="image/png", headers={"Content-Disposition": disposition})
+    # Older orders stored a public Cloud Storage URL. Do not fetch arbitrary hosts.
+    if not is_legacy_storage_url(url):
+        raise HTTPException(400, "Artwork is not available for download")
     try:
-        response = requests.get(url, stream=True)
-        if response.status_code != 200:
-            raise HTTPException(status_code=response.status_code, detail="Failed to fetch image from source")
-        
-        content_type = response.headers.get("content-type", "image/png")
-        
-        def iter_content():
-            for chunk in response.iter_content(chunk_size=8192):
-                yield chunk
-                
-        return StreamingResponse(
-            iter_content(),
-            media_type=content_type,
-            headers={
-                "Content-Disposition": f"attachment; filename=order-{orderId}-sticker.png"
-            }
-        )
-    except Exception as e:
-        print(f"Error proxying download: {e}")
-        raise HTTPException(500, f"Error proxying download: {str(e)}")
+        response = requests.get(url, stream=True, timeout=20, allow_redirects=False)
+    except Exception as exc:
+        print(f"Legacy artwork fetch failed ({type(exc).__name__}).")
+        raise HTTPException(502, "Failed to fetch artwork")
+    if response.status_code != 200:
+        raise HTTPException(502, "Failed to fetch image from source")
+    content_type = response.headers.get("content-type", "image/png").split(";")[0]
+    if not content_type.startswith("image/"):
+        content_type = "image/png"
+
+    def iter_content():
+        total = 0
+        for chunk in response.iter_content(chunk_size=8192):
+            total += len(chunk)
+            if total > MAX_ARTWORK_BYTES:
+                break
+            yield chunk
+
+    return StreamingResponse(
+        iter_content(),
+        media_type=content_type,
+        headers={"Content-Disposition": disposition},
+    )
 
 @app.post("/admin/orders/{order_id}/status")
 async def update_order_status(
@@ -789,8 +877,7 @@ async def update_order_status(
     payload: StatusUpdatePayload,
     x_admin_secret: str | None = Header(None)
 ):
-    if x_admin_secret != ADMIN_SECRET:
-        raise HTTPException(401, "Unauthorized")
+    require_admin(x_admin_secret)
     if not db:
         raise HTTPException(500, "Firestore database not initialized")
         
@@ -903,7 +990,9 @@ class PubSubMessage(BaseModel):
 notified_alerts_cache = set()
 
 @app.post("/webhooks/gcp-budget")
-async def gcp_budget_webhook(payload: PubSubMessage):
+async def gcp_budget_webhook(payload: PubSubMessage, request: Request):
+    if not budget_webhook_authorized(request):
+        raise HTTPException(401, "Unauthorized")
     token = os.getenv("TELEGRAM_BOT_TOKEN")
     chat_id = os.getenv("TELEGRAM_CHAT_ID")
     if not token or not chat_id:
@@ -987,8 +1076,7 @@ async def archive_order(
     payload: ArchivePayload,
     x_admin_secret: str | None = Header(None)
 ):
-    if x_admin_secret != ADMIN_SECRET:
-        raise HTTPException(401, "Unauthorized")
+    require_admin(x_admin_secret)
     if not db:
         raise HTTPException(500, "Firestore database not initialized")
         
@@ -1008,8 +1096,7 @@ async def delete_order(
     order_id: str,
     x_admin_secret: str | None = Header(None)
 ):
-    if x_admin_secret != ADMIN_SECRET:
-        raise HTTPException(401, "Unauthorized")
+    require_admin(x_admin_secret)
     if not db:
         raise HTTPException(500, "Firestore database not initialized")
         
@@ -1033,7 +1120,8 @@ class TrackingUpdatePayload(BaseModel):
 @app.post("/admin/orders/{order_id}/tracking")
 async def update_order_tracking(order_id: str, payload: TrackingUpdatePayload, x_admin_secret: str | None = Header(None)):
     from urllib.parse import urlparse
-    if not ADMIN_SECRET or x_admin_secret != ADMIN_SECRET:
+    from security import secrets_equal
+    if not secrets_equal(x_admin_secret, ADMIN_SECRET):
         raise HTTPException(401, "Unauthorized")
     if not db:
         raise HTTPException(503, "Order storage is unavailable")

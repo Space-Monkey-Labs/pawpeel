@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react'
 import { createPortal } from 'react-dom'
 import { ArrowLeft, CreditCard, Truck, Shield, Plus, Minus, Loader2, PartyPopper, Copy, Check, Camera } from 'lucide-react'
-import { processOrder } from '../services/mockApi'
+import { processOrder } from '../services/orderApi'
 import Confetti from 'react-confetti'
 import { Elements, PaymentElement, useStripe, useElements } from '@stripe/react-stripe-js';
 import { loadStripe } from '@stripe/stripe-js';

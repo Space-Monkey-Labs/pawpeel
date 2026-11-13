@@ -96,9 +96,17 @@ jspm_packages/
 # TernJS port file
 .tern-port
 
+# Firebase service account keys. The backend reads FIREBASE_CREDENTIALS from the environment.
 firebase-adminsdk.json
-f i r e b a s e - a d m i n s d k . j s o n  
- b a c k e n d / . v e n v /  
+*firebase-adminsdk*.json
+backend/.venv/
+
+# Vite sometimes dumps a temporary config beside vite.config.js
+vite.config.js.timestamp-*.mjs
+
+# Marketing masters. Recover from git history; see the README.
+scripts/marketing/outputs/PSD/*.psd
+scripts/marketing/outputs/Pawpeel Ads/**/*.png
 
 # Python bytecode and envs
 __pycache__/

@@ -824,7 +824,7 @@ const AdminDashboard = ({ onBack }) => {
 
               {/* Right Column: Sticker preview & Download */}
               <div className="flex flex-col items-center justify-center bg-slate-50 dark:bg-slate-900 border-4 border-black rounded-sticker p-6">
-                {selectedOrder.imageUrl ? (
+                {selectedOrder.imageUrl || selectedOrder.imagePath ? (
                   <>
                     <div className="aspect-square w-full rounded-sticker border-4 border-black overflow-hidden bg-white relative shadow-hard mb-4">
                       <div
@@ -833,14 +833,20 @@ const AdminDashboard = ({ onBack }) => {
                           backgroundImage: `url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E")`,
                         }}
                       />
-                      <img
-                        src={selectedOrder.imageUrl}
-                        alt="Sticker Preview"
-                        className="w-full h-full object-contain p-4"
-                      />
+                      {typeof selectedOrder.imageUrl === 'string' && selectedOrder.imageUrl.startsWith('https://') ? (
+                        <img
+                          src={selectedOrder.imageUrl}
+                          alt="Sticker Preview"
+                          className="w-full h-full object-contain p-4"
+                        />
+                      ) : (
+                        <div className="w-full h-full flex items-center justify-center p-6 text-center">
+                          <p className="font-bold text-sm text-slate-500">Preview unavailable. Download the print file below.</p>
+                        </div>
+                      )}
                     </div>
                     <a
-                      href={`${API_BASE_URL}/admin/download-image?url=${encodeURIComponent(selectedOrder.imageUrl)}&orderId=${selectedOrder.orderId}&secret=${encodeURIComponent(sessionStorage.getItem('admin_secret') || '')}`}
+                      href={`${API_BASE_URL}/admin/download-image?url=${encodeURIComponent(selectedOrder.imagePath || selectedOrder.imageUrl)}&orderId=${selectedOrder.orderId}&secret=${encodeURIComponent(sessionStorage.getItem('admin_secret') || '')}`}
                       download={`order-${selectedOrder.orderId}-sticker.png`}
                       target="_blank"
                       rel="noopener noreferrer"
