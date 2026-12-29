@@ -28,6 +28,7 @@ import {
   submitLeadForPromo,
   type GenerationProgress,
 } from '../services/api';
+import { mergeGenerationProgress, tickSmoothProgress } from '../utils/sseParser';
 import { trackAddToCart, trackPhotoUploaded, trackStyleGenerated } from '../utils/tracking';
 
 import bottleMockupImg from '../assets/images/mockup_water_bottle_1798532511137.jpg';
@@ -74,6 +75,8 @@ export const StickerStudio: React.FC<StickerStudioProps> = ({
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const previewStageRef = useRef<HTMLDivElement>(null);
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const generationTokenRef = useRef(0);
   const [previewMode, setPreviewMode] = useState<PreviewMode>('sticker');
   const [isGenerating, setIsGenerating] = useState(false);
   const [progress, setProgress] = useState<GenerationProgress>({
@@ -105,6 +108,27 @@ export const StickerStudio: React.FC<StickerStudioProps> = ({
   const hasActivePromo = getPromoDiscountRate(studio.promoCode) > 0;
   const needsPhotoFirst = !hasGeneratedArtwork && !studio.originalPhoto;
 
+  useEffect(() => {
+    return () => {
+      abortControllerRef.current?.abort();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isGenerating) return;
+    const timer = window.setInterval(() => {
+      setProgress((prev) => tickSmoothProgress(prev));
+    }, 1400);
+    return () => window.clearInterval(timer);
+  }, [isGenerating]);
+
+  const handleCancelGeneration = () => {
+    abortControllerRef.current?.abort();
+    generationTokenRef.current += 1;
+    setIsGenerating(false);
+    setProgress({ step: '', message: '', progress: 0 });
+  };
+
   const runGeneration = async (
     photoDataUrl: string,
     styleId: string,
@@ -115,6 +139,11 @@ export const StickerStudio: React.FC<StickerStudioProps> = ({
       return;
     }
 
+    abortControllerRef.current?.abort();
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+    const token = ++generationTokenRef.current;
+
     setErrorMsg(null);
     setIsGenerating(true);
     setProgress({ step: 'starting', message: 'Preparing your pet photo...', progress: 12 });
@@ -123,9 +152,19 @@ export const StickerStudio: React.FC<StickerStudioProps> = ({
       const result = await processImageWithProgress(
         photoDataUrl,
         styleId,
-        (evt) => setProgress(evt),
-        petType
+        (evt) => {
+          if (generationTokenRef.current === token) {
+            setProgress((prev) => mergeGenerationProgress(prev, evt));
+          }
+        },
+        petType,
+        controller.signal
       );
+
+      if (generationTokenRef.current !== token) {
+        return;
+      }
+
       setStudio((prev) => ({
         ...prev,
         generatedByStyle: {
@@ -139,11 +178,20 @@ export const StickerStudio: React.FC<StickerStudioProps> = ({
       }));
       trackStyleGenerated(styleId, petType);
     } catch (err) {
+      if (
+        (err instanceof DOMException && err.name === 'AbortError') ||
+        (err instanceof Error && err.name === 'AbortError') ||
+        generationTokenRef.current !== token
+      ) {
+        return;
+      }
       setErrorMsg(
         err instanceof Error ? err.message : 'Unable to generate sticker preview right now.'
       );
     } finally {
-      setIsGenerating(false);
+      if (generationTokenRef.current === token) {
+        setIsGenerating(false);
+      }
     }
   };
 
@@ -186,12 +234,17 @@ export const StickerStudio: React.FC<StickerStudioProps> = ({
   };
 
   const handleSelectStyle = (styleId: string) => {
+    setErrorMsg(null);
     setStudio((prev) => ({ ...prev, selectedStyleId: styleId }));
     if (studio.originalPhoto && !studio.generatedByStyle[styleId]) {
       if (typeof window !== 'undefined' && window.innerWidth < 1024) {
         previewStageRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       }
-      void runGeneration(studio.originalPhoto, styleId, studio.petType);
+      void runGeneration(studio.originalPhoto, styleId, studio.petType, true);
+    } else if (isGenerating) {
+      abortControllerRef.current?.abort();
+      generationTokenRef.current += 1;
+      setIsGenerating(false);
     }
   };
 
@@ -323,9 +376,15 @@ export const StickerStudio: React.FC<StickerStudioProps> = ({
     }
   };
 
+  const needsGenerationRetry = Boolean(studio.originalPhoto) && !hasGeneratedArtwork;
+
   const handleContinueCheckout = () => {
     if (needsPhotoFirst) {
       fileInputRef.current?.click();
+      return;
+    }
+    if (needsGenerationRetry && studio.originalPhoto) {
+      void runGeneration(studio.originalPhoto, selectedStyle.id, studio.petType, true);
       return;
     }
     trackAddToCart(quote.total, selectedStyle.id, studio.sheets);
@@ -512,10 +571,20 @@ export const StickerStudio: React.FC<StickerStudioProps> = ({
             </div>
 
             {/* Primary Preview Canvas (Compact 4:3 on mobile so styles sit right below it in view) */}
-            <div className="sticker-card relative aspect-[4/3] sm:aspect-square w-full rounded-2xl sm:rounded-3xl overflow-hidden bg-white flex items-center justify-center">
+            <div
+              data-testid="sticker-preview-stage"
+              data-generating={isGenerating ? 'true' : 'false'}
+              data-custom-generated={
+                hasGeneratedArtwork && !currentGenerated?.usedFallback && Boolean(studio.originalPhoto)
+                  ? 'true'
+                  : 'false'
+              }
+              className="sticker-card relative aspect-[4/3] sm:aspect-square w-full rounded-2xl sm:rounded-3xl overflow-hidden bg-white flex items-center justify-center"
+            >
               {previewMode === 'sticker' && (
                 <div className="w-full h-full studio-dot-grid flex items-center justify-center p-6 sm:p-14">
                   <img
+                    data-testid="sticker-preview-image"
                     src={activePreviewImage}
                     alt={`${selectedStyle.name} die-cut vinyl pet sticker preview`}
                     referrerPolicy="no-referrer"
@@ -613,6 +682,13 @@ export const StickerStudio: React.FC<StickerStudioProps> = ({
                   <p className="text-xs text-stone-500 mt-2 tabular-nums font-medium">
                     {Math.round(progress.progress)}% complete
                   </p>
+                  <button
+                    type="button"
+                    onClick={handleCancelGeneration}
+                    className="mt-4 px-3.5 py-1.5 text-xs font-bold text-[#1F1815] bg-white hover:bg-[#FFFBF0] border-2 border-[#1F1815]/30 hover:border-[#1F1815] rounded-xl transition-colors min-h-[34px]"
+                  >
+                    Cancel
+                  </button>
                 </div>
               )}
             </div>
@@ -620,7 +696,7 @@ export const StickerStudio: React.FC<StickerStudioProps> = ({
             {/* Clean Unboxed Artwork Metadata */}
             <div className="flex flex-wrap items-center justify-between gap-1.5 text-xs text-stone-500 px-1">
               <span>
-                {hasGeneratedArtwork && studio.originalPhoto
+                {hasGeneratedArtwork && !currentGenerated?.usedFallback && studio.originalPhoto
                   ? `Your custom ${selectedStyle.name} artwork`
                   : `Example ${selectedStyle.name} preview`}
               </span>
@@ -629,11 +705,31 @@ export const StickerStudio: React.FC<StickerStudioProps> = ({
               </span>
             </div>
 
-            {currentGenerated?.usedFallback && studio.originalPhoto && (
-              <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3.5 py-2.5">
-                Preview studio is showing a local style sample because the live illustration server
-                could not be reached right now. Tap Regenerate to retry live generation.
-              </p>
+            {errorMsg && (
+              <div
+                role="alert"
+                className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs font-medium text-red-900 bg-red-50 border-2 border-red-300 rounded-xl px-3.5 py-3"
+              >
+                <p className="leading-snug">{errorMsg}</p>
+                {studio.originalPhoto && (
+                  <button
+                    type="button"
+                    disabled={isGenerating}
+                    onClick={() =>
+                      void runGeneration(
+                        studio.originalPhoto!,
+                        selectedStyle.id,
+                        studio.petType,
+                        true
+                      )
+                    }
+                    className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-bold text-white bg-[#EF6D55] hover:bg-[#DC5840] border-2 border-[#1F1815] rounded-lg whitespace-nowrap shrink-0 min-h-[34px]"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                    Try again
+                  </button>
+                )}
+              </div>
             )}
           </div>
 
@@ -659,7 +755,6 @@ export const StickerStudio: React.FC<StickerStudioProps> = ({
                     <button
                       key={style.id}
                       type="button"
-                      disabled={isGenerating}
                       onClick={() => handleSelectStyle(style.id)}
                       aria-pressed={active}
                       className={`snap-start w-[86px] shrink-0 sm:w-auto p-2 rounded-2xl border-2 text-center transition-all flex flex-col items-center ${
@@ -776,12 +871,6 @@ export const StickerStudio: React.FC<StickerStudioProps> = ({
                     </button>
                   )}
                 </div>
-              )}
-
-              {errorMsg && (
-                <p role="alert" className="mt-3 text-xs font-medium text-red-600">
-                  {errorMsg}
-                </p>
               )}
             </section>
 
@@ -1051,6 +1140,11 @@ export const StickerStudio: React.FC<StickerStudioProps> = ({
                     <Upload className="w-4 h-4" />
                     Upload Pet Photo to Continue
                   </>
+                ) : needsGenerationRetry ? (
+                  <>
+                    <RefreshCw className="w-4 h-4" />
+                    Generate {selectedStyle.name} Preview
+                  </>
                 ) : (
                   <>
                     Approve Artwork &amp; Checkout · ${quote.total.toFixed(2)}
@@ -1105,6 +1199,11 @@ export const StickerStudio: React.FC<StickerStudioProps> = ({
               <>
                 <Camera className="w-4 h-4" />
                 Upload Photo
+              </>
+            ) : needsGenerationRetry ? (
+              <>
+                <RefreshCw className="w-4 h-4" />
+                Generate
               </>
             ) : (
               <>

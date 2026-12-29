@@ -693,61 +693,94 @@ async def process_image_stream(
             yield f"data: {json.dumps(payload)}\n\n"
             return
 
+        if not photo_bytes:
+            yield send_event("error", "Please upload a valid pet photo.", 100)
+            return
+
         if style not in STYLE_PROMPTS:
             yield send_event("error", f"Unknown style '{style}'.", 100)
             return
 
-        yield send_event("uploading", "Uploading photo...", 20)
+        yield send_event("uploading", "Reading your pet photo...", 20)
 
         import asyncio
 
+        def _upload_to_firebase(png_bytes: bytes) -> str | None:
+            if not bucket:
+                return None
+            blob = bucket.blob(f"stickers/{uuid.uuid4()}.png")
+            blob.upload_from_string(png_bytes, content_type="image/png", timeout=8)
+            blob.make_public()
+            return blob.public_url
+
         try:
-            yield send_event("generating", f"Generating '{style.title()}' sticker...", 60)
-            
-            # Run the synchronous generate_sticker in a thread pool
-            sticker_green = await asyncio.to_thread(
-                generate_sticker, photo_bytes, style, pet_type
+            yield send_event("generating", f"Illustrating your {style.title()} sticker...", 35)
+
+            gen_task = asyncio.create_task(
+                asyncio.to_thread(generate_sticker, photo_bytes, style, pet_type)
             )
-            
-            yield send_event("processing", "Removing green background...", 85)
-            
-            # Run post-processing
+            heartbeats = [
+                ("analyzing", "Capturing fur patterns & expression...", 48),
+                ("generating", f"Drawing {style.title()} details...", 62),
+                ("outlining", "Adding bold lines & die-cut sticker border...", 74),
+            ]
+            hb_idx = 0
+            while not gen_task.done():
+                done, _ = await asyncio.wait({gen_task}, timeout=2.2)
+                if done:
+                    break
+                if hb_idx < len(heartbeats):
+                    step_name, msg, pct = heartbeats[hb_idx]
+                    yield send_event(step_name, msg, pct)
+                    hb_idx += 1
+                else:
+                    yield ": keep-alive\n\n"
+
+            sticker_green = await gen_task
+
+            yield send_event("processing", "Removing background for clean die-cut edge...", 86)
+
             sticker_transparent = await asyncio.to_thread(
                 green_to_transparent, sticker_green
             )
 
-            # Convert to base64 for immediate frontend rendering
             img_b64 = base64.b64encode(sticker_transparent).decode("utf-8")
             data_uri = f"data:image/png;base64,{img_b64}"
 
-            # Save to Firebase Storage
             firebase_url = None
             if bucket:
                 try:
-                    blob = bucket.blob(f"stickers/{uuid.uuid4()}.png")
-                    blob.upload_from_string(sticker_transparent, content_type="image/png", timeout=5)
-                    blob.make_public()
-                    firebase_url = blob.public_url
-                    print(f"Sticker uploaded to Firebase Storage: {firebase_url}")
+                    yield send_event("saving", "Preparing print-ready preview...", 94)
+                    firebase_url = await asyncio.to_thread(_upload_to_firebase, sticker_transparent)
+                    if firebase_url:
+                        print(f"Sticker uploaded to Firebase Storage: {firebase_url}")
                 except Exception as e:
                     print(f"Firebase Storage upload failed: {e}")
 
             payload = {
-                "step": "complete", 
-                "message": "Done!", 
-                "progress": 100, 
-                "image": data_uri
+                "step": "complete",
+                "message": "Done!",
+                "progress": 100,
+                "image": data_uri,
             }
             if firebase_url:
                 payload["image_url"] = firebase_url
-                
+
             yield f"data: {json.dumps(payload)}\n\n"
 
         except Exception as e:
             print(f"Generation failed: {e}")
             yield send_event("error", f"Generation failed: {str(e)}", 100)
 
-    return StreamingResponse(event_generator(), media_type="text/event-stream")
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache, no-transform",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
 
 # --- Admin Endpoints ---
 

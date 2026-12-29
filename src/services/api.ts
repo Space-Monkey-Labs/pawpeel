@@ -1,5 +1,6 @@
 import { getApiUrl } from './apiConfig';
-import { CATALOG_VERSION, STICKER_STYLES, type PetType } from '../utils/catalog';
+import { CATALOG_VERSION, type PetType } from '../utils/catalog';
+import { formatGenerationHttpError, parseSseChunk } from '../utils/sseParser';
 import type { UtmData } from '../utils/tracking';
 
 export interface GenerationProgress {
@@ -40,8 +41,6 @@ export interface OrderResult {
   createdAt: string;
 }
 
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
 export function dataURItoBlob(dataURI: string): Blob {
   if (!dataURI || !dataURI.includes(',')) {
     return new Blob([], { type: 'image/png' });
@@ -58,112 +57,181 @@ export function dataURItoBlob(dataURI: string): Blob {
   return new Blob([ab], { type: mimeString });
 }
 
+const MAX_UPLOAD_DIMENSION = 1280;
+
+async function normalizeImageBlobForUpload(blob: Blob): Promise<{ blob: Blob; filename: string }> {
+  const allowedMimes = new Set(['image/jpeg', 'image/png', 'image/webp']);
+  const needsConversion = !allowedMimes.has(blob.type) || blob.size > 1.5 * 1024 * 1024;
+
+  if (typeof window === 'undefined' || typeof document === 'undefined') {
+    return { blob, filename: 'pet-photo.png' };
+  }
+
+  try {
+    const objectUrl = URL.createObjectURL(blob);
+    try {
+      const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const el = new Image();
+        el.onload = () => resolve(el);
+        el.onerror = () => reject(new Error('Image decode failed'));
+        el.src = objectUrl;
+      });
+
+      const maxSide = Math.max(img.naturalWidth || img.width, img.naturalHeight || img.height);
+      if (!needsConversion && maxSide <= MAX_UPLOAD_DIMENSION) {
+        const ext = blob.type === 'image/jpeg' ? 'jpg' : blob.type === 'image/webp' ? 'webp' : 'png';
+        return { blob, filename: `pet-photo.${ext}` };
+      }
+
+      const scale = maxSide > MAX_UPLOAD_DIMENSION ? MAX_UPLOAD_DIMENSION / maxSide : 1;
+      const targetW = Math.max(1, Math.round((img.naturalWidth || img.width) * scale));
+      const targetH = Math.max(1, Math.round((img.naturalHeight || img.height) * scale));
+
+      const canvas = document.createElement('canvas');
+      canvas.width = targetW;
+      canvas.height = targetH;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        return { blob, filename: 'pet-photo.png' };
+      }
+      ctx.drawImage(img, 0, 0, targetW, targetH);
+
+      const outputMime = blob.type === 'image/png' ? 'image/png' : 'image/jpeg';
+      const resizedBlob = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob((out) => resolve(out), outputMime, 0.9)
+      );
+
+      if (resizedBlob && resizedBlob.size > 0) {
+        return {
+          blob: resizedBlob,
+          filename: outputMime === 'image/png' ? 'pet-photo.png' : 'pet-photo.jpg',
+        };
+      }
+    } finally {
+      URL.revokeObjectURL(objectUrl);
+    }
+  } catch {
+    // Fall through to original blob if browser canvas conversion is unavailable
+  }
+
+  return { blob, filename: 'pet-photo.png' };
+}
+
 export async function processImageWithProgress(
   imageSource: Blob | string,
   styleId: string,
   onProgress?: (event: GenerationProgress) => void,
-  petType: PetType = 'dog'
+  petType: PetType = 'dog',
+  signal?: AbortSignal
 ): Promise<GeneratedStickerResult> {
-  let imageBlob: Blob;
+  let rawBlob: Blob;
   if (typeof imageSource === 'string') {
     if (imageSource.startsWith('data:')) {
-      imageBlob = dataURItoBlob(imageSource);
+      rawBlob = dataURItoBlob(imageSource);
     } else {
-      const resp = await fetch(imageSource);
-      imageBlob = await resp.blob();
+      const resp = await fetch(imageSource, { signal });
+      rawBlob = await resp.blob();
     }
   } else {
-    imageBlob = imageSource;
+    rawBlob = imageSource;
   }
 
+  if (!rawBlob || rawBlob.size === 0) {
+    throw new Error('Could not read the selected pet photo. Please try choosing another image.');
+  }
+
+  const { blob: uploadBlob, filename } = await normalizeImageBlobForUpload(rawBlob);
+
   const formData = new FormData();
-  formData.append('file', imageBlob, 'pet-photo.png');
+  formData.append('file', uploadBlob, filename);
   formData.append('style', styleId);
   formData.append('pet_type', petType);
 
   const apiUrl = getApiUrl('/process-image-stream');
-
+  let response: Response;
   try {
-    const response = await fetch(apiUrl, {
+    response = await fetch(apiUrl, {
       method: 'POST',
       body: formData,
+      signal,
     });
-
-    if (!response.ok) {
-      const errorText = await response.text();
-      throw new Error(`Server responded with ${response.status}: ${errorText}`);
+  } catch (err) {
+    if (
+      (err instanceof DOMException && err.name === 'AbortError') ||
+      (err instanceof Error && err.name === 'AbortError')
+    ) {
+      throw err;
     }
+    throw new Error(
+      'Unable to reach the PawPeel image server right now. Check your connection or Railway backend status and try again.'
+    );
+  }
 
-    if (!response.body) {
-      throw new Error('Streaming response unavailable.');
+  if (!response.ok) {
+    let errorDetail = '';
+    try {
+      const json = (await response.json()) as {
+        error?: string;
+        detail?: string;
+        message?: string;
+      };
+      errorDetail = json.detail || json.error || json.message || '';
+    } catch {
+      errorDetail = (await response.text().catch(() => '')).trim();
     }
+    throw new Error(formatGenerationHttpError(response.status, errorDetail));
+  }
 
-    const reader = response.body.getReader();
-    const decoder = new TextDecoder();
-    let buffer = '';
-    let finalImageUri: string | null = null;
-    let finalFirebaseUrl: string | null = null;
+  if (!response.body) {
+    throw new Error('Streaming response unavailable from server.');
+  }
 
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      buffer += decoder.decode(value, { stream: true });
-      const lines = buffer.split('\n');
-      buffer = lines.pop() ?? '';
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let finalImageUri: string | null = null;
+  let finalFirebaseUrl: string | null = null;
 
-      for (const line of lines) {
-        if (!line.startsWith('data: ')) continue;
-        try {
-          const payload = JSON.parse(line.slice(6));
-          onProgress?.({
-            step: payload.step || 'processing',
-            message: payload.message || 'Crafting your sticker...',
-            progress: typeof payload.progress === 'number' ? payload.progress : 50,
-          });
-          if (payload.step === 'error') {
-            throw new Error(payload.message || 'Sticker generation failed.');
-          }
-          if (payload.step === 'complete' && payload.image) {
-            finalImageUri = payload.image;
-            if (payload.image_url) {
-              finalFirebaseUrl = payload.image_url;
-            }
-          }
-        } catch (parseErr) {
-          if (parseErr instanceof Error && parseErr.message !== 'Unexpected end of JSON input') {
-            throw parseErr;
-          }
+  const handleEvents = (events: ReturnType<typeof parseSseChunk>['events']) => {
+    for (const payload of events) {
+      onProgress?.({
+        step: payload.step,
+        message: payload.message,
+        progress: payload.progress,
+      });
+      if (payload.step === 'error') {
+        throw new Error(payload.message || 'Sticker generation failed. Please try again.');
+      }
+      if (payload.step === 'complete' && payload.image) {
+        finalImageUri = payload.image;
+        if (payload.image_url) {
+          finalFirebaseUrl = payload.image_url;
         }
       }
     }
+  };
 
-    if (!finalImageUri) {
-      throw new Error('Stream ended before a sticker image was returned.');
-    }
-
-    return {
-      uri: finalImageUri,
-      firebaseUrl: finalFirebaseUrl,
-      usedFallback: false,
-    };
-  } catch (error) {
-    // Graceful studio preview fallback when Railway backend is offline/blocked during local design testing
-    console.warn('Live generation endpoint unreachable, using local style preview fallback:', error);
-    const styleMeta = STICKER_STYLES.find((s) => s.id === styleId) || STICKER_STYLES[0];
-    onProgress?.({ step: 'analyzing', message: 'Reading your pet photo...', progress: 25 });
-    await sleep(320);
-    onProgress?.({ step: 'pose', message: 'Isolating silhouette & fur details...', progress: 60 });
-    await sleep(380);
-    onProgress?.({ step: 'costume', message: `Illustrating ${styleMeta.name} die-cut finish...`, progress: 90 });
-    await sleep(350);
-    onProgress?.({ step: 'complete', message: 'Preview ready', progress: 100 });
-
-    return {
-      uri: styleMeta.previewImage,
-      firebaseUrl: null,
-      usedFallback: true,
-    };
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    const chunkText = decoder.decode(value, { stream: true });
+    const parsed = parseSseChunk(buffer, chunkText, false);
+    buffer = parsed.remainder;
+    handleEvents(parsed.events);
   }
+
+  const finalParsed = parseSseChunk(buffer, decoder.decode(), true);
+  handleEvents(finalParsed.events);
+
+  if (!finalImageUri) {
+    throw new Error('Sticker generation ended without returning an image. Please try again.');
+  }
+
+  return {
+    uri: finalImageUri,
+    firebaseUrl: finalFirebaseUrl,
+    usedFallback: false,
+  };
 }
 
 export async function fetchStripePublishableKey(): Promise<string> {
