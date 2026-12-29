@@ -18,7 +18,7 @@ import uuid
 import firebase_admin
 from firebase_admin import credentials, storage, firestore
 from pydantic import BaseModel
-from pricing import CATALOG_VERSION, quote_order, describe_item
+from pricing import CATALOG_VERSION, DIGITAL_PACK_CENTS, quote_order, describe_item
 from google.api_core.exceptions import AlreadyExists
 import random
 import resend
@@ -94,6 +94,13 @@ class ContactMessage(BaseModel):
     name: str
     email: str
     message: str
+    context: str | None = None
+
+class LeadPromoPayload(BaseModel):
+    email: str
+    styleId: str | None = "custom"
+    petType: str | None = "dog"
+    sheets: int | None = 2
 
 @app.post("/contact")
 async def send_contact(payload: ContactMessage):
@@ -102,10 +109,12 @@ async def send_contact(payload: ContactMessage):
     if not token or not chat_id:
         return {"ok": False, "error": "Telegram not configured"}
 
+    context_line = f"📌 *Context:* {payload.context}\n" if payload.context else ""
     text = (
         f"📬 *New PawPeel Message*\n\n"
         f"👤 *Name:* {payload.name}\n"
-        f"✉️ *Email:* {payload.email}\n\n"
+        f"✉️ *Email:* {payload.email}\n"
+        f"{context_line}\n"
         f"💬 *Message:*\n{payload.message}"
     )
     try:
@@ -115,10 +124,46 @@ async def send_contact(payload: ContactMessage):
             timeout=10,
         )
         resp.raise_for_status()
-        return {"ok": True}
+        return {"ok": True, "delivery": "railway-telegram"}
     except Exception as e:
         print(f"Telegram send failed: {e}")
         return {"ok": False, "error": str(e)}
+
+
+@app.post("/notify/lead")
+async def notify_lead(request: Request, payload: LeadPromoPayload):
+    ip = request.client.host if request.client else "unknown"
+    if not lead_limiter.is_allowed(ip):
+        raise HTTPException(status_code=429, detail="Already received your request.")
+
+    email = (payload.email or "").strip()[:200]
+    if not email or "@" not in email or "." not in email.split("@")[-1]:
+        raise HTTPException(status_code=400, detail="Please enter a valid email address.")
+
+    token = os.getenv("TELEGRAM_BOT_TOKEN")
+    chat_id = os.getenv("TELEGRAM_CHAT_ID")
+    if token and chat_id:
+        pet_type = "cat" if payload.petType == "cat" else "dog"
+        style_id = (payload.styleId or "custom").strip()[:40]
+        sheets = payload.sheets or 2
+        text = (
+            f"🎯 *New PawPeel Promo Lead*\n\n"
+            f"✉️ *Email:* {email}\n"
+            f"🐾 *Pet:* {pet_type}\n"
+            f"🎨 *Style:* {style_id}\n"
+            f"📦 *Pack viewed:* {sheets} sheet(s)\n"
+            f"🎟️ *Code unlocked:* `SAVE15`"
+        )
+        try:
+            requests.post(
+                f"https://api.telegram.org/bot{token}/sendMessage",
+                json={"chat_id": chat_id, "text": text, "parse_mode": "Markdown"},
+                timeout=10,
+            )
+        except Exception as e:
+            print(f"Telegram lead notification failed: {e}")
+
+    return {"ok": True, "promoCode": "SAVE15"}
 
 # --- Orders and Stripe Payment ---
 
@@ -141,11 +186,12 @@ class ShippingDetails(BaseModel):
 class OrderPayload(BaseModel):
     orderId: str | None = None
     paymentIntentId: str | None = None
-    items: list[OrderItem]
-    shipping: ShippingDetails
-    total: float
+    items: list[OrderItem] | None = None
+    shipping: ShippingDetails | None = None
+    total: float | None = None
     imageUrl: str | None = None
     promoCode: str | None = None
+    digitalPack: bool | None = None
 
 # --- InMemory IP-Based Rate Limiter ---
 import time
@@ -168,6 +214,7 @@ class InMemoryRateLimiter:
 
 # Rate limit: max 5 generations per minute per IP
 generation_limiter = InMemoryRateLimiter(limit=5, window=60)
+lead_limiter = InMemoryRateLimiter(limit=5, window=600)
 
 
 # --- Reusable Order Fulfillment Helper ---
@@ -203,6 +250,8 @@ async def fulfill_order(order_id: str, data: dict, total_amount: float):
                 except Exception:
                     pass
 
+            has_digital_pack = str(data.get("digitalPack", "")).lower() == "true" or data.get("digitalPack") is True
+
             doc_ref.create({
                 "orderId": order_id,
                 "shipping": shipping_info,
@@ -212,12 +261,14 @@ async def fulfill_order(order_id: str, data: dict, total_amount: float):
                 "styleId": data.get("styleId"),
                 "sheetCount": int(data.get("sheetCount", 0)),
                 "stickerCount": int(data.get("stickerCount", sum(i.get("quantity", 0) for i in items_list))),
-                "pricing": {key: int(data.get(key, 0)) for key in ["subtotalCents", "discountCents", "shippingCents", "totalCents"]},
+                "digitalPack": has_digital_pack,
+                "pricing": {key: int(data.get(key, 0)) for key in ["subtotalCents", "discountCents", "digitalPackCents", "shippingCents", "totalCents"]},
                 "paymentStatus": "paid",
                 "paymentIntentId": data.get("paymentIntentId"),
                 "shippingMethod": data.get("shippingMethod", "legacy"),
                 "trackingProvider": "Letter-Track" if data.get("catalogVersion") == CATALOG_VERSION else None,
                 "trackingReference": None,
+                "trackingNumber": None,
                 "trackingUrl": None,
                 "artworkApproved": data.get("catalogVersion") == CATALOG_VERSION,
 
@@ -274,6 +325,9 @@ async def fulfill_order(order_id: str, data: dict, total_amount: float):
             except Exception:
                 pass
         items_str = "\n".join([f"- {describe_item(item)}" for item in items_list])
+        has_digital_pack = str(data.get("digitalPack", "")).lower() == "true" or data.get("digitalPack") is True
+        if has_digital_pack:
+            items_str += "\n- Digital Sticker PNG Pack (+$3.99)"
         
         promo_code = data.get("promoCode", "")
         ref_source = data.get("referralSource", "")
@@ -325,6 +379,9 @@ async def fulfill_order(order_id: str, data: dict, total_amount: float):
             f"<li>{describe_item(item)}</li>"
             for item in items_list
         ])
+        has_digital_pack = str(data.get("digitalPack", "")).lower() == "true" or data.get("digitalPack") is True
+        if has_digital_pack:
+            items_html += "<li>Digital Sticker PNG Pack (iMessage &amp; WhatsApp)</li>"
         
         shipping_addr_html = data.get("shipping_address", "")
         shipping_addr2 = data.get("shipping_address2", "")
@@ -429,15 +486,16 @@ async def place_order(payload: OrderPayload):
 def get_catalog():
     from pricing import SIZES, BUNDLES
     return {"version": CATALOG_VERSION, "sizes": {k: {"inches": v[0], "stickersPerSheet": v[1]} for k, v in SIZES.items()},
-            "bundles": BUNDLES, "shippingCents": 299, "freeShippingSheets": 3, "country": "US"}
+            "bundles": BUNDLES, "digitalPackCents": DIGITAL_PACK_CENTS, "shippingCents": 0, "freeShippingSheets": 1, "country": "US"}
 
 
 @app.post("/create-payment-intent")
 async def create_payment_intent(payload: dict):
     if payload.get("catalogVersion") != CATALOG_VERSION:
         raise HTTPException(409, "Our sheet options have changed. Please refresh the page and choose your sheets.")
+    digital_pack = bool(payload.get("digitalPack", False))
     try:
-        quote = quote_order(payload.get("items"), payload.get("promoCode"))
+        quote = quote_order(payload.get("items"), payload.get("promoCode"), digital_pack=digital_pack)
     except (ValueError, TypeError, AttributeError) as error:
         raise HTTPException(400, str(error))
     style_id = payload.get("styleId")
@@ -465,6 +523,7 @@ async def create_payment_intent(payload: dict):
     metadata = {
         "orderId": order_id, "imageUrl": image_url, "styleId": style_id,
         "catalogVersion": CATALOG_VERSION, "shippingMethod": "us_standard_letter",
+        "digitalPack": str(quote["digitalPack"]).lower(),
         "items": json.dumps(quote["items"]),
         "promoCode": (payload.get("promoCode") or "").strip().upper(),
         "referralSource": str(payload.get("referralSource") or "")[:500],
@@ -697,16 +756,90 @@ from fastapi import Header
 ADMIN_SECRET = os.getenv("ADMIN_SECRET", "pawpeel-admin-123")
 
 class VerifyPayload(BaseModel):
-    passcode: str
+    passcode: str | None = None
+    secret: str | None = None
 
 class StatusUpdatePayload(BaseModel):
     status: str
 
+class ArtworkDownloadPayload(BaseModel):
+    url: str
+    orderId: str = "order"
+
 @app.post("/admin/verify")
 async def admin_verify(payload: VerifyPayload):
-    if payload.passcode != ADMIN_SECRET:
+    candidate = payload.passcode if payload.passcode is not None else payload.secret
+    if not candidate or candidate != ADMIN_SECRET:
         raise HTTPException(401, "Invalid passcode")
     return {"valid": True}
+
+@app.get("/admin/integrations")
+async def get_admin_integrations(x_admin_secret: str | None = Header(None)):
+    if not ADMIN_SECRET or x_admin_secret != ADMIN_SECRET:
+        raise HTTPException(401, "Unauthorized")
+    has_telegram = bool(os.getenv("TELEGRAM_BOT_TOKEN") and os.getenv("TELEGRAM_CHAT_ID"))
+    has_stripe = bool(stripe.api_key and stripe.api_key != "sk_test_...")
+    has_resend = bool(resend.api_key and resend.api_key != "YOUR_RESEND_API_KEY_HERE")
+    has_gemini = bool(os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY"))
+    return {
+        "railwayUrl": os.getenv("RAILWAY_PUBLIC_DOMAIN") or "https://pawpeel-production.up.railway.app",
+        "railwayHealthy": True,
+        "stripeConfigured": has_stripe,
+        "catalogLive": True,
+        "telegramMode": "direct" if has_telegram else "unconfigured",
+        "resendConfigured": has_resend,
+        "geminiConfigured": has_gemini,
+    }
+
+@app.post("/admin/test-telegram")
+async def admin_test_telegram(x_admin_secret: str | None = Header(None)):
+    if not ADMIN_SECRET or x_admin_secret != ADMIN_SECRET:
+        raise HTTPException(401, "Unauthorized")
+    token = os.getenv("TELEGRAM_BOT_TOKEN")
+    chat_id = os.getenv("TELEGRAM_CHAT_ID")
+    if not token or not chat_id:
+        raise HTTPException(503, "Telegram bot credentials are not configured on Railway.")
+    text = "PawPeel Admin Test Notification\nConnected and ready for orders & inquiries."
+    try:
+        resp = requests.post(
+            f"https://api.telegram.org/bot{token}/sendMessage",
+            json={"chat_id": chat_id, "text": text},
+            timeout=10,
+        )
+        resp.raise_for_status()
+        return {"ok": True, "delivery": "Railway Telegram Bot API"}
+    except Exception as e:
+        raise HTTPException(502, f"Telegram test failed: {str(e)}")
+
+@app.post("/admin/download-artwork")
+def download_artwork_post(payload: ArtworkDownloadPayload, x_admin_secret: str | None = Header(None)):
+    from urllib.parse import urlparse
+    if not ADMIN_SECRET or x_admin_secret != ADMIN_SECRET:
+        raise HTTPException(401, "Unauthorized")
+    parsed = urlparse((payload.url or "").strip())
+    if parsed.scheme != "https" or parsed.hostname not in ("storage.googleapis.com", "firebasestorage.googleapis.com"):
+        raise HTTPException(400, "Invalid artwork URL.")
+    try:
+        response = requests.get(payload.url, stream=True, timeout=15)
+        if response.status_code != 200:
+            raise HTTPException(status_code=response.status_code, detail="Failed to fetch image from source")
+        content_type = response.headers.get("content-type", "image/png")
+        safe_order_id = "".join(c for c in payload.orderId if c.isalnum() or c in "-_") or "order"
+
+        def iter_content():
+            for chunk in response.iter_content(chunk_size=8192):
+                yield chunk
+
+        return StreamingResponse(
+            iter_content(),
+            media_type=content_type,
+            headers={"Content-Disposition": f"attachment; filename=pawpeel-{safe_order_id}.png"},
+        )
+    except HTTPException:
+        raise
+    except Exception as e:
+        print(f"Error proxying artwork download: {e}")
+        raise HTTPException(502, f"Error proxying download: {str(e)}")
 
 @app.get("/admin/orders")
 async def get_admin_orders(x_admin_secret: str | None = Header(None)):
@@ -1028,6 +1161,7 @@ async def delete_order(
 
 class TrackingUpdatePayload(BaseModel):
     trackingReference: str = ""
+    trackingNumber: str = ""
     trackingUrl: str = ""
 
 @app.post("/admin/orders/{order_id}/tracking")
@@ -1037,7 +1171,8 @@ async def update_order_tracking(order_id: str, payload: TrackingUpdatePayload, x
         raise HTTPException(401, "Unauthorized")
     if not db:
         raise HTTPException(503, "Order storage is unavailable")
-    reference, url = payload.trackingReference.strip(), payload.trackingUrl.strip()
+    reference = (payload.trackingReference or payload.trackingNumber).strip()
+    url = payload.trackingUrl.strip()
     if len(reference) > 200 or len(url) > 1000:
         raise HTTPException(400, "Tracking details are too long")
     if url:
@@ -1049,6 +1184,7 @@ async def update_order_tracking(order_id: str, payload: TrackingUpdatePayload, x
     if not doc.get().exists:
         raise HTTPException(404, "Order not found")
     fields = {"trackingProvider": "Letter-Track", "trackingReference": reference or None,
+              "trackingNumber": reference or None,
               "trackingUrl": url or None, "trackingUpdatedAt": firestore.SERVER_TIMESTAMP}
     doc.update(fields)
     return {"success": True}

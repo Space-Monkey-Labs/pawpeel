@@ -1,0 +1,302 @@
+import { getPromoDiscountRate } from './catalog';
+
+const STORAGE_KEY = 'pawpeel_tracking';
+const DEFAULT_15_PROMO = 'SAVE15';
+const META_PIXEL_ID = '1314776403753236';
+
+export interface UtmData {
+  utm_source?: string;
+  utm_medium?: string;
+  utm_campaign?: string;
+  utm_content?: string;
+  utm_term?: string;
+}
+
+export interface TrackingData {
+  referralSource: string | null;
+  appliedPromo: string | null;
+  utmData: UtmData;
+  lastUpdated?: string;
+}
+
+export interface InitTrackingResult extends TrackingData {
+  newlyAppliedPromo: boolean;
+  newlyTrackedReferral: boolean;
+}
+
+declare global {
+  interface Window {
+    fbq?: (...args: unknown[]) => void;
+    ttq?: {
+      track: (event: string, data?: Record<string, unknown>) => void;
+      identify: (data: Record<string, unknown>) => void;
+      page: () => void;
+    };
+  }
+}
+
+export function getTrackingData(): TrackingData {
+  if (typeof window === 'undefined') {
+    return { referralSource: null, appliedPromo: null, utmData: {} };
+  }
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return { referralSource: null, appliedPromo: null, utmData: {} };
+    const parsed = JSON.parse(raw);
+    return {
+      referralSource: parsed?.referralSource ?? null,
+      appliedPromo: parsed?.appliedPromo ?? null,
+      utmData: parsed?.utmData ?? {},
+      lastUpdated: parsed?.lastUpdated,
+    };
+  } catch {
+    return { referralSource: null, appliedPromo: null, utmData: {} };
+  }
+}
+
+export function initUrlTracking(): InitTrackingResult {
+  if (typeof window === 'undefined') {
+    return {
+      referralSource: null,
+      appliedPromo: null,
+      utmData: {},
+      newlyAppliedPromo: false,
+      newlyTrackedReferral: false,
+    };
+  }
+
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const existing = getTrackingData();
+    const updated: TrackingData = {
+      ...existing,
+      utmData: { ...(existing.utmData || {}) },
+    };
+
+    let newlyAppliedPromo = false;
+    let newlyTrackedReferral = false;
+
+    const rawRef = params.get('ref') || params.get('referral') || params.get('creator');
+    const rawPromo = params.get('promo') || params.get('code') || params.get('discount');
+    const utmSource = params.get('utm_source');
+    const utmMedium = params.get('utm_medium');
+    const utmCampaign = params.get('utm_campaign');
+    const utmContent = params.get('utm_content');
+    const utmTerm = params.get('utm_term');
+    const hasUtm = Boolean(utmSource || utmMedium || utmCampaign || utmContent || utmTerm);
+
+    if (rawRef) {
+      const cleanRef = rawRef.trim().toLowerCase();
+      if (cleanRef && updated.referralSource !== cleanRef) {
+        updated.referralSource = cleanRef;
+        newlyTrackedReferral = true;
+      }
+    } else if (utmCampaign && !updated.referralSource) {
+      updated.referralSource = utmCampaign.trim().toLowerCase();
+    }
+
+    if (hasUtm) {
+      updated.utmData = {
+        utm_source: utmSource || updated.utmData.utm_source || '',
+        utm_medium: utmMedium || updated.utmData.utm_medium || '',
+        utm_campaign: utmCampaign || updated.utmData.utm_campaign || '',
+        utm_content: utmContent || updated.utmData.utm_content || '',
+        utm_term: utmTerm || updated.utmData.utm_term || '',
+      };
+    }
+
+    let promoToApply: string | null = null;
+    if (rawPromo) {
+      const formatted = rawPromo.trim().toUpperCase();
+      if (formatted === '15' || formatted === '15%' || formatted === '0.15') {
+        promoToApply = DEFAULT_15_PROMO;
+      } else if (getPromoDiscountRate(formatted) > 0) {
+        promoToApply = formatted;
+      }
+    } else if (rawRef || utmSource?.toLowerCase() === 'instagram' || utmSource?.toLowerCase() === 'meta') {
+      promoToApply = DEFAULT_15_PROMO;
+    }
+
+    if (promoToApply && updated.appliedPromo !== promoToApply) {
+      updated.appliedPromo = promoToApply;
+      newlyAppliedPromo = true;
+    }
+
+    if (newlyTrackedReferral || newlyAppliedPromo || hasUtm) {
+      updated.lastUpdated = new Date().toISOString();
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+    }
+
+    return {
+      ...updated,
+      newlyAppliedPromo,
+      newlyTrackedReferral,
+    };
+  } catch {
+    return {
+      ...getTrackingData(),
+      newlyAppliedPromo: false,
+      newlyTrackedReferral: false,
+    };
+  }
+}
+
+export interface CustomerMatchInfo {
+  fullName?: string;
+  email?: string;
+  city?: string;
+  state?: string;
+  zip?: string;
+}
+
+function getAdvancedMatchingData(details?: CustomerMatchInfo): Record<string, string> {
+  if (!details) return {};
+  const nameParts = (details.fullName || '').trim().split(/\s+/);
+  const fn = nameParts[0]?.toLowerCase() || '';
+  const ln = nameParts.slice(1).join(' ').toLowerCase() || '';
+  const em = (details.email || '').trim().toLowerCase();
+  const ct = (details.city || '').trim().toLowerCase().replace(/\s+/g, '');
+  const st = (details.state || '').trim().toLowerCase();
+  const zp = (details.zip || '').trim().toLowerCase();
+
+  const out: Record<string, string> = {};
+  if (em) out.em = em;
+  if (fn) out.fn = fn;
+  if (ln) out.ln = ln;
+  if (ct) out.ct = ct;
+  if (st) out.st = st;
+  if (zp) out.zp = zp;
+  return out;
+}
+
+// Mid-funnel Meta & TikTok conversion events to train ad algorithms faster
+export function trackPhotoUploaded(petType: string): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.fbq?.('track', 'ViewContent', {
+      content_name: 'Pet Photo Uploaded',
+      content_category: petType,
+      content_type: 'product',
+    });
+    window.ttq?.track('ViewContent', {
+      content_name: 'Pet Photo Uploaded',
+      content_type: 'product',
+    });
+  } catch {
+    // Non-blocking analytics
+  }
+}
+
+export function trackStyleGenerated(styleId: string, petType: string): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.fbq?.('track', 'CustomizeProduct', {
+      content_name: `Sticker Preview - ${styleId}`,
+      content_ids: [styleId],
+      content_category: petType,
+    });
+    window.ttq?.track('ClickButton', {
+      content_name: `Generate Style ${styleId}`,
+      content_id: styleId,
+    });
+  } catch {
+    // Non-blocking analytics
+  }
+}
+
+export function trackAddToCart(value: number, styleId: string, sheets: number): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const rounded = Number(value.toFixed(2));
+    window.fbq?.('track', 'AddToCart', {
+      value: rounded,
+      currency: 'USD',
+      content_ids: [styleId || 'custom_stickers'],
+      content_type: 'product',
+      num_items: sheets,
+    });
+    window.ttq?.track('AddToCart', {
+      value: rounded,
+      currency: 'USD',
+      content_id: styleId || 'custom_stickers',
+      content_type: 'product',
+      quantity: sheets,
+    });
+  } catch {
+    // Non-blocking analytics
+  }
+}
+
+export function trackInitiateCheckout(value: number, details?: CustomerMatchInfo): void {
+  if (typeof window === 'undefined' || !value) return;
+  try {
+    const rounded = Number(value.toFixed(2));
+    const userData = getAdvancedMatchingData(details);
+    if (window.ttq) {
+      if (details?.email) {
+        window.ttq.identify({ email: details.email.trim().toLowerCase() });
+      }
+      window.ttq.track('InitiateCheckout', {
+        value: rounded,
+        currency: 'USD',
+        content_id: 'custom_stickers',
+        content_type: 'product_group',
+      });
+    }
+    if (window.fbq) {
+      if (Object.keys(userData).length > 0) {
+        window.fbq('init', META_PIXEL_ID, userData);
+      }
+      window.fbq('track', 'InitiateCheckout', {
+        value: rounded,
+        currency: 'USD',
+        content_ids: ['custom_stickers'],
+        content_type: 'product_group',
+      });
+    }
+  } catch {
+    // Non-blocking analytics
+  }
+}
+
+export function trackPurchase(
+  orderId: string,
+  value: number,
+  quantity: number,
+  details?: CustomerMatchInfo
+): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const rounded = Number(value.toFixed(2));
+    const userData = getAdvancedMatchingData(details);
+    if (window.ttq) {
+      if (details?.email) {
+        window.ttq.identify({
+          email: details.email.trim().toLowerCase(),
+          external_id: orderId,
+        });
+      }
+      window.ttq.track('CompletePayment', {
+        value: rounded,
+        currency: 'USD',
+        content_type: 'product',
+        content_id: orderId,
+        quantity,
+      });
+    }
+    if (window.fbq) {
+      if (Object.keys(userData).length > 0) {
+        window.fbq('init', META_PIXEL_ID, userData);
+      }
+      window.fbq('track', 'Purchase', {
+        value: rounded,
+        currency: 'USD',
+        content_type: 'product',
+        content_ids: [orderId],
+        num_items: quantity,
+      });
+    }
+  } catch {
+    // Non-blocking analytics
+  }
+}

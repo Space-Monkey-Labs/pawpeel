@@ -1,198 +1,173 @@
 <!doctype html>
 <html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>PawPeel — Custom Pet Vinyl Stickers from Your Photos</title>
+    <meta
+      name="description"
+      content="Turn your pet's best photo into waterproof, dishwasher-safe vinyl stickers. Preview your custom pet sticker free in seconds. Sheets from $16.99 with free U.S. shipping on every order."
+    />
+    <meta name="theme-color" content="#FAFAF8" />
+    <link rel="icon" type="image/png" href="/images/logo-icon.png" />
+    <link rel="apple-touch-icon" href="/images/logo-icon.png" />
+    <link rel="manifest" href="/site.webmanifest" />
 
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>PawPeel - Custom Pet Stickers from Photos | Waterproof Vinyl Stickers</title>
-  <meta name="description" content="Turn your pet's cutest photos into custom vinyl stickers! Waterproof, UV-resistant, dishwasher-safe, and printed in vibrant styles. Sheets from $14.99 with free U.S. shipping." />
-  <meta name="keywords" content="custom pet stickers, pet photo stickers, waterproof dog stickers, cat stickers, custom vinyl stickers, personalized pet stickers, pet portrait stickers" />
-  <meta name="author" content="PawPeel" />
-  <meta name="robots" content="index, follow" />
-  <link rel="canonical" href="https://pawpeel.com/" />
+    <!-- Open Graph -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="PawPeel" />
+    <meta property="og:url" content="https://pawpeel.com/" />
+    <meta property="og:title" content="PawPeel — Custom Pet Vinyl Stickers from Your Photos" />
+    <meta
+      property="og:description"
+      content="Turn your pet's best photo into waterproof, dishwasher-safe vinyl stickers. Preview free in seconds, mailed straight to your door."
+    />
+    <meta property="og:image" content="https://pawpeel.com/images/logo.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:site" content="@pawpeel" />
+    <meta name="twitter:title" content="PawPeel — Custom Pet Vinyl Stickers from Your Photos" />
+    <meta
+      name="twitter:description"
+      content="Turn your pet's best photo into waterproof, dishwasher-safe vinyl stickers. Preview free in seconds."
+    />
 
-  <!-- Icons & Web App Manifest -->
-  <link rel="icon" type="image/png" href="/images/logo-icon.png" />
-  <link rel="apple-touch-icon" href="/images/logo-icon.png" />
-  <link rel="manifest" href="/site.webmanifest" />
-  <meta name="theme-color" content="#FF8C42" />
+    <!-- Typography: Fredoka (Playful Pet Display) + Plus Jakarta Sans (Body) + JetBrains Mono (Data) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
 
-  <!-- Open Graph / Facebook / iMessage -->
-  <meta property="og:type" content="website" />
-  <meta property="og:site_name" content="PawPeel" />
-  <meta property="og:url" content="https://pawpeel.com/" />
-  <meta property="og:title" content="PawPeel - Custom Pet Stickers from Photos" />
-  <meta property="og:description" content="Turn your pet's cutest photos into custom vinyl stickers! Waterproof, fade-proof, and mailed straight to your door." />
-  <meta property="og:image" content="https://pawpeel.com/images/logo.png" />
-  <meta property="og:image:alt" content="PawPeel Custom Pet Vinyl Stickers" />
-
-  <!-- Twitter Card -->
-  <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:site" content="@pawpeel" />
-  <meta name="twitter:title" content="PawPeel - Custom Pet Stickers from Photos" />
-  <meta name="twitter:description" content="Turn your pet's cutest photos into custom vinyl stickers! Waterproof, fade-proof, and mailed straight to your door." />
-  <meta name="twitter:image" content="https://pawpeel.com/images/logo.png" />
-
-  <!-- Schema.org JSON-LD Structured Data -->
-  <script type="application/ld+json">
-  {
-    "@context": "https://schema.org",
-    "@graph": [
+    <!-- Structured Data -->
+    <script type="application/ld+json">
       {
-        "@type": "Organization",
-        "@id": "https://pawpeel.com/#organization",
-        "name": "PawPeel",
-        "url": "https://pawpeel.com/",
-        "logo": "https://pawpeel.com/images/logo.png",
-        "sameAs": [
-          "https://www.tiktok.com/@pawpeel",
-          "https://www.facebook.com/profile.php?id=61591732273791",
-          "https://www.instagram.com/pawpeelstickers/"
-        ]
-      },
-      {
-        "@type": "WebSite",
-        "@id": "https://pawpeel.com/#website",
-        "url": "https://pawpeel.com/",
-        "name": "PawPeel",
-        "publisher": {
-          "@id": "https://pawpeel.com/#organization"
-        }
-      },
-      {
-        "@type": "Product",
-        "@id": "https://pawpeel.com/#product",
-        "name": "PawPeel Custom Pet Vinyl Stickers",
-        "description": "Custom die-cut waterproof vinyl stickers made from your pet's photo. Long-lasting, UV-proof, and available in multiple artistic styles including Kawaii, Cartoon, Tactical, and Hypebeast.",
-        "image": "https://pawpeel.com/images/logo.png",
-        "brand": {
-          "@type": "Brand",
-          "name": "PawPeel"
-        },
-        "offers": {
-          "@type": "AggregateOffer",
-          "priceCurrency": "USD",
-          "lowPrice": "14.99",
-          "offerCount": "3",
-          "availability": "https://schema.org/InStock",
-          "url": "https://pawpeel.com/"
-        },
-        "aggregateRating": {
-          "@type": "AggregateRating",
-          "ratingValue": "4.9",
-          "reviewCount": "128",
-          "bestRating": "5",
-          "worstRating": "1"
-        },
-        "review": [
+        "@context": "https://schema.org",
+        "@graph": [
           {
-            "@type": "Review",
-            "reviewRating": {
-              "@type": "Rating",
-              "ratingValue": "5",
-              "bestRating": "5"
-            },
-            "author": {
-              "@type": "Person",
-              "name": "Sarah & Milo"
-            },
-            "reviewBody": "I ordered the Kawaii stickers of my cat, Milo. The quality is unreal! They look so good on my bottle."
+            "@type": "Organization",
+            "@id": "https://pawpeel.com/#organization",
+            "name": "PawPeel",
+            "url": "https://pawpeel.com/",
+            "logo": "https://pawpeel.com/images/logo.png",
+            "sameAs": [
+              "https://www.tiktok.com/@pawpeel",
+              "https://www.facebook.com/profile.php?id=61591732273791",
+              "https://www.instagram.com/pawpeelstickers/"
+            ]
           },
           {
-            "@type": "Review",
-            "reviewRating": {
-              "@type": "Rating",
-              "ratingValue": "5",
-              "bestRating": "5"
+            "@type": "Product",
+            "@id": "https://pawpeel.com/#product",
+            "name": "PawPeel Custom Pet Vinyl Sticker Sheets",
+            "description": "Custom die-cut waterproof vinyl stickers made from your pet's photo. UV-resistant, dishwasher-safe, and printed in 7 artistic styles.",
+            "brand": { "@type": "Brand", "name": "PawPeel" },
+            "offers": {
+              "@type": "AggregateOffer",
+              "priceCurrency": "USD",
+              "lowPrice": "16.99",
+              "highPrice": "36.99",
+              "offerCount": "3",
+              "availability": "https://schema.org/InStock",
+              "url": "https://pawpeel.com/"
             },
-            "author": {
-              "@type": "Person",
-              "name": "Jake & Buddy"
-            },
-            "reviewBody": "Buddy's Tactical sticker is straight-up the coolest thing I own. My coworkers keep asking where I got it!"
-          }
-        ]
-      },
-      {
-        "@type": "FAQPage",
-        "@id": "https://pawpeel.com/#faq",
-        "mainEntity": [
-          {
-            "@type": "Question",
-            "name": "How do I place an order for custom pet stickers?",
-            "acceptedAnswer": {
-              "@type": "Answer",
-              "text": "Simply upload your pet photo, choose an artistic style (Kawaii, Cartoon, Tactical, Hypebeast, etc.), customize your sticker size and options, and proceed to checkout. The whole process takes less than 2 minutes!"
-            }
-          },
-          {
-            "@type": "Question",
-            "name": "Are PawPeel pet stickers waterproof?",
-            "acceptedAnswer": {
-              "@type": "Answer",
-              "text": "Yes! All PawPeel stickers are printed on premium waterproof and scratch-resistant vinyl. They are dishwasher-safe and perfect for water bottles, phone cases, laptops, and cars."
-            }
-          },
-          {
-            "@type": "Question",
-            "name": "How long does shipping take?",
-            "acceptedAnswer": {
-              "@type": "Answer",
-              "text": "U.S. standard letter shipping is estimated at 5–7 business days after production. Shipping is $2.99 for one sheet and free on 3- or 5-sheet bundles, with email updates."
-            }
-          },
-          {
-            "@type": "Question",
-            "name": "What if I am not happy with my stickers?",
-            "acceptedAnswer": {
-              "@type": "Answer",
-              "text": "You can preview your design before purchasing. If you are not satisfied with the printed stickers, contact us within 14 days for a full refund."
+            "aggregateRating": {
+              "@type": "AggregateRating",
+              "ratingValue": "4.9",
+              "reviewCount": "128",
+              "bestRating": "5",
+              "worstRating": "1"
             }
           }
         ]
       }
-    ]
-  }
-  </script>
+    </script>
 
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <!-- TikTok Pixel Code Start -->
-  <script>
-  !function (w, d, t) {
-    w.TiktokAnalyticsObject=t;var ttq=w[t]=w[t]||[];ttq.methods=["page","track","identify","instances","debug","on","off","once","ready","alias","group","enableCookie","disableCookie","holdConsent","revokeConsent","grantConsent"],ttq.setAndDefer=function(t,e){t[e]=function(){t.push([e].concat(Array.prototype.slice.call(arguments,0)))}};for(var i=0;i<ttq.methods.length;i++)ttq.setAndDefer(ttq,ttq.methods[i]);ttq.instance=function(t){for(
-  var e=ttq._i[t]||[],n=0;n<ttq.methods.length;n++)ttq.setAndDefer(e,ttq.methods[n]);return e},ttq.load=function(e,n){var r="https://analytics.tiktok.com/i18n/pixel/events.js",o=n&&n.partner;ttq._i=ttq._i||{},ttq._i[e]=[],ttq._i[e]._u=r,ttq._t=ttq._t||{},ttq._t[e]=+new Date,ttq._o=ttq._o||{},ttq._o[e]=n||{};n=document.createElement("script")
-  ;n.type="text/javascript",n.async=!0,n.src=r+"?sdkid="+e+"&lib="+t;e=document.getElementsByTagName("script")[0];e.parentNode.insertBefore(n,e)};
-  
-  
-    ttq.load('D9DHFCBC77U2EG6DME1G');
-    ttq.page();
-  }(window, document, 'ttq');
-  </script>
-  <!-- TikTok Pixel Code End -->
-  <!-- Meta Pixel Code -->
-  <script>
-  !function(f,b,e,v,n,t,s)
-  {if(f.fbq)return;n=f.fbq=function(){n.callMethod?
-  n.callMethod.apply(n,arguments):n.queue.push(arguments)};
-  if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';
-  n.queue=[];t=b.createElement(e);t.async=!0;
-  t.src=v;s=b.getElementsByTagName(e)[0];
-  s.parentNode.insertBefore(t,s)}(window, document,'script',
-  'https://connect.facebook.net/en_US/fbevents.js');
-  fbq('init', '1314776403753236');
-  fbq('track', 'PageView');
-  </script>
-  <!-- End Meta Pixel Code -->
-</head>
+    <!-- TikTok Pixel -->
+    <script>
+      !(function (w, d, t) {
+        w.TiktokAnalyticsObject = t;
+        var ttq = (w[t] = w[t] || []);
+        (ttq.methods = [
+          'page',
+          'track',
+          'identify',
+          'instances',
+          'debug',
+          'on',
+          'off',
+          'once',
+          'ready',
+          'alias',
+          'group',
+          'enableCookie',
+          'disableCookie',
+          'holdConsent',
+          'revokeConsent',
+          'grantConsent',
+        ]),
+          (ttq.setAndDefer = function (t, e) {
+            t[e] = function () {
+              t.push([e].concat(Array.prototype.slice.call(arguments, 0)));
+            };
+          });
+        for (var i = 0; i < ttq.methods.length; i++) ttq.setAndDefer(ttq, ttq.methods[i]);
+        (ttq.instance = function (t) {
+          for (var e = ttq._i[t] || [], n = 0; n < ttq.methods.length; n++) ttq.setAndDefer(e, ttq.methods[n]);
+          return e;
+        }),
+          (ttq.load = function (e, n) {
+            var r = 'https://analytics.tiktok.com/i18n/pixel/events.js';
+            (ttq._i = ttq._i || {}),
+              (ttq._i[e] = []),
+              (ttq._i[e]._u = r),
+              (ttq._t = ttq._t || {}),
+              (ttq._t[e] = +new Date()),
+              (ttq._o = ttq._o || {}),
+              (ttq._o[e] = n || {});
+            n = document.createElement('script');
+            (n.type = 'text/javascript'), (n.async = !0), (n.src = r + '?sdkid=' + e + '&lib=' + t);
+            e = document.getElementsByTagName('script')[0];
+            e.parentNode.insertBefore(n, e);
+          });
+        ttq.load('D9DHFCBC77U2EG6DME1G');
+        ttq.page();
+      })(window, document, 'ttq');
+    </script>
 
-<body>
-  <noscript><img height="1" width="1" style="display:none"
-  src="https://www.facebook.com/tr?id=1314776403753236&ev=PageView&noscript=1"
-  /></noscript>
-  <div id="root"></div>
-  <script type="module" src="/src/main.jsx"></script>
-</body>
-
+    <!-- Meta Pixel -->
+    <script>
+      !(function (f, b, e, v, n, t, s) {
+        if (f.fbq) return;
+        n = f.fbq = function () {
+          n.callMethod ? n.callMethod.apply(n, arguments) : n.queue.push(arguments);
+        };
+        if (!f._fbq) f._fbq = n;
+        n.push = n;
+        n.loaded = !0;
+        n.version = '2.0';
+        n.queue = [];
+        t = b.createElement(e);
+        t.async = !0;
+        t.src = v;
+        s = b.getElementsByTagName(e)[0];
+        s.parentNode.insertBefore(t, s);
+      })(window, document, 'script', 'https://connect.facebook.net/en_US/fbevents.js');
+      fbq('init', '1314776403753236');
+      fbq('track', 'PageView');
+    </script>
+  </head>
+  <body class="bg-[#FFFBF0] text-[#1F1815] antialiased selection:bg-[#FFC83D]/40 selection:text-[#1F1815]">
+    <noscript>
+      <img
+        height="1"
+        width="1"
+        style="display: none"
+        src="https://www.facebook.com/tr?id=1314776403753236&ev=PageView&noscript=1"
+        alt=""
+      />
+    </noscript>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
 </html>
