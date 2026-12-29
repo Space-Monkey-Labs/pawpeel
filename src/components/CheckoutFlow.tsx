@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import Confetti from 'react-confetti';
 import { loadStripe, type Stripe } from '@stripe/stripe-js';
@@ -14,6 +14,8 @@ import {
   ArrowLeft,
   Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Copy,
   Download,
   Loader2,
@@ -62,6 +64,9 @@ interface CheckoutFormInnerProps {
   onStartNewOrder: () => void;
 }
 
+const INPUT_CLASS =
+  'w-full px-3.5 py-2.5 text-base sm:text-sm bg-white border border-stone-300 rounded-xl focus:outline-none focus:border-[#1F1815] min-h-[46px] transition-colors';
+
 const CheckoutFormInner: React.FC<CheckoutFormInnerProps> = ({
   studio,
   setStudio,
@@ -70,6 +75,7 @@ const CheckoutFormInner: React.FC<CheckoutFormInnerProps> = ({
 }) => {
   const stripe = useStripe();
   const elements = useElements();
+  const errorAlertRef = useRef<HTMLDivElement>(null);
 
   const selectedStyle =
     STICKER_STYLES.find((s) => s.id === studio.selectedStyleId) || STICKER_STYLES[2];
@@ -95,12 +101,15 @@ const CheckoutFormInner: React.FC<CheckoutFormInnerProps> = ({
     country: 'US',
   });
 
+  const [mobileSummaryOpen, setMobileSummaryOpen] = useState(false);
   const [promoInput, setPromoInput] = useState(studio.promoCode || '');
   const [promoError, setPromoError] = useState<string | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
   const [paymentError, setPaymentError] = useState<string | null>(null);
   const [expressReady, setExpressReady] = useState(false);
-  const [orderComplete, setOrderComplete] = useState<(OrderResult & { digitalPack?: boolean }) | null>(null);
+  const [orderComplete, setOrderComplete] = useState<
+    (OrderResult & { digitalPack?: boolean }) | null
+  >(null);
   const [copiedOrderNum, setCopiedOrderNum] = useState(false);
   const [viewport, setViewport] = useState({
     width: typeof window !== 'undefined' ? window.innerWidth : 1200,
@@ -126,6 +135,12 @@ const CheckoutFormInner: React.FC<CheckoutFormInnerProps> = ({
     }
   }, [elements, quote.totalCents]);
 
+  useEffect(() => {
+    if (paymentError) {
+      errorAlertRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, [paymentError]);
+
   const isFormValid =
     shipping.fullName.trim() !== '' &&
     shipping.email.trim() !== '' &&
@@ -136,7 +151,10 @@ const CheckoutFormInner: React.FC<CheckoutFormInnerProps> = ({
 
   const handleFieldChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const { name, value } = e.target;
-    setShipping((prev) => ({ ...prev, [name]: value }));
+    setShipping((prev) => ({
+      ...prev,
+      [name]: name === 'state' ? value.toUpperCase() : value,
+    }));
   };
 
   const handleApplyPromo = (e: React.FormEvent) => {
@@ -251,42 +269,189 @@ const CheckoutFormInner: React.FC<CheckoutFormInnerProps> = ({
     await executeOrderPayment(shipping);
   };
 
+  // Shared Order Summary & Quick Adjuster body used in both mobile collapsible top card and desktop sticky sidebar
+  const renderOrderSummaryDetails = () => (
+    <div className="space-y-4 sm:space-y-5">
+      {/* Quick Size & Sheet Upgrade Controls */}
+      <div className="space-y-3">
+        <div>
+          <p className="text-xs font-semibold text-stone-700 mb-2">Sticker size</p>
+          <div className="grid grid-cols-3 gap-2">
+            {SIZES.map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                onClick={() =>
+                  setStudio((prev) => ({ ...prev, sizeId: s.id as StickerSizeId }))
+                }
+                className={`py-2.5 px-2 rounded-xl border-2 text-xs font-bold transition-colors tabular-nums min-h-[42px] ${
+                  studio.sizeId === s.id
+                    ? 'border-[#1F1815] bg-[#1F1815] text-white'
+                    : 'border-stone-200 bg-[#FAFAF8] text-stone-700 hover:border-stone-400'
+                }`}
+              >
+                {s.size} ({s.stickersPerSheet}/sh)
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div>
+          <p className="text-xs font-semibold text-stone-700 mb-2">Sheet pack</p>
+          <div className="grid grid-cols-3 gap-2">
+            {BUNDLES.map((b) => (
+              <button
+                key={b.sheets}
+                type="button"
+                onClick={() =>
+                  setStudio((prev) => ({ ...prev, sheets: b.sheets as SheetCount }))
+                }
+                className={`py-2.5 px-2 rounded-xl border-2 text-xs font-bold transition-colors tabular-nums min-h-[42px] ${
+                  studio.sheets === b.sheets
+                    ? 'border-[#1F1815] bg-[#FFC83D] text-[#1F1815]'
+                    : 'border-stone-200 bg-[#FAFAF8] text-stone-700 hover:border-stone-400'
+                }`}
+              >
+                {b.sheets} sh · ${(b.cents / 100).toFixed(2)}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {studio.sheets >= 2 && (
+          <label className="flex items-center gap-2.5 p-2.5 rounded-xl bg-[#FFFBF0] border border-stone-200 cursor-pointer min-h-[44px]">
+            <input
+              type="checkbox"
+              checked={studio.mixSizes}
+              onChange={(e) =>
+                setStudio((prev) => ({ ...prev, mixSizes: e.target.checked }))
+              }
+              className="h-4 w-4 accent-[#EF6D55] rounded shrink-0"
+            />
+            <span className="text-xs font-semibold text-[#1F1815]">
+              Mix 3&quot; &amp; 2&quot; mini sizes (free)
+            </span>
+          </label>
+        )}
+      </div>
+
+      {/* Promo Input */}
+      <form onSubmit={handleApplyPromo} className="pt-3.5 border-t border-stone-100">
+        <div className="flex gap-2">
+          <div className="relative flex-1">
+            <Tag className="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              autoCapitalize="characters"
+              value={promoInput}
+              onChange={(e) => setPromoInput(e.target.value)}
+              placeholder="Promo code"
+              aria-label="Promo code"
+              className="w-full pl-9 pr-3 py-2 text-base sm:text-xs bg-white border border-stone-300 rounded-xl focus:outline-none focus:border-[#1F1815] uppercase font-mono min-h-[44px]"
+            />
+          </div>
+          <button
+            type="submit"
+            className="px-4 py-2 text-xs font-bold text-stone-800 bg-stone-100 hover:bg-stone-200 rounded-xl transition-colors min-h-[44px] whitespace-nowrap"
+          >
+            Apply
+          </button>
+        </div>
+        {promoError && <p className="text-xs text-red-600 mt-1.5">{promoError}</p>}
+      </form>
+
+      {/* Price Breakdown */}
+      <div className="pt-3.5 border-t border-stone-200 space-y-2 text-sm">
+        <div className="flex justify-between gap-2 text-stone-600">
+          <span>
+            {quote.bundle.name} ({studio.sheets} sheet{studio.sheets > 1 ? 's' : ''})
+          </span>
+          <span className="tabular-nums font-medium text-stone-900 shrink-0">
+            ${quote.subtotal.toFixed(2)}
+          </span>
+        </div>
+
+        {quote.discount > 0 && (
+          <div className="flex justify-between text-emerald-700">
+            <span>Promo ({studio.promoCode})</span>
+            <span className="tabular-nums font-medium">-${quote.discount.toFixed(2)}</span>
+          </div>
+        )}
+
+        {quote.digitalPack > 0 && (
+          <div className="flex justify-between text-stone-700">
+            <span>Digital Sticker PNG Pack</span>
+            <span className="tabular-nums font-medium text-stone-900">
+              +${quote.digitalPack.toFixed(2)}
+            </span>
+          </div>
+        )}
+
+        <div className="flex justify-between text-stone-600">
+          <span>U.S. standard letter shipping</span>
+          <span className="tabular-nums font-bold text-emerald-700">Free</span>
+        </div>
+
+        <div className="flex justify-between items-baseline pt-3 border-t border-stone-200">
+          <span className="font-display text-base font-bold text-stone-900">Total</span>
+          <span className="font-display text-2xl font-extrabold text-stone-900 tabular-nums">
+            ${quote.total.toFixed(2)}
+          </span>
+        </div>
+      </div>
+
+      <div className="pt-3.5 border-t border-stone-100 space-y-2 text-xs text-stone-600">
+        <p className="flex items-center gap-2">
+          <Truck className="w-4 h-4 text-stone-400 shrink-0" />
+          Printed in 1–3 business days · 5–7 day tracked U.S. delivery
+        </p>
+        <p className="flex items-center gap-2">
+          <ShieldCheck className="w-4 h-4 text-stone-400 shrink-0" />
+          14-day happiness guarantee · Waterproof 3-mil vinyl
+        </p>
+      </div>
+    </div>
+  );
+
   if (orderComplete) {
     return (
-      <div className="max-w-2xl mx-auto px-4 py-14 text-center animate-fade-up">
+      <div className="max-w-2xl mx-auto px-3.5 sm:px-4 py-8 sm:py-14 text-center animate-fade-up">
         {createPortal(
           <Confetti
             width={viewport.width}
             height={viewport.height}
             recycle={false}
-            numberOfPieces={280}
+            numberOfPieces={240}
             gravity={0.18}
             style={{ position: 'fixed', top: 0, left: 0, zIndex: 100, pointerEvents: 'none' }}
           />,
           document.body
         )}
 
-        <div className="bg-white border border-stone-200 rounded-2xl p-8 sm:p-10 space-y-6">
+        <div className="sticker-card rounded-2xl sm:rounded-3xl p-5 sm:p-10 space-y-5 sm:space-y-6">
           <div className="w-14 h-14 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto">
             <CheckCircle2 className="w-8 h-8" />
           </div>
 
           <div>
             <p className="text-xs font-semibold text-emerald-700 mb-1">Order confirmed</p>
-            <h1 className="font-display text-3xl sm:text-4xl font-extrabold text-stone-900">
+            <h1 className="font-display text-2xl sm:text-4xl font-extrabold text-stone-900">
               Your stickers are headed to print.
             </h1>
             <p className="text-sm text-stone-600 mt-2">
               Thank you, {orderComplete.shipping.fullName.split(' ')[0]}. Confirmation and tracking
               updates will be sent to{' '}
-              <span className="font-medium text-stone-900">{orderComplete.shipping.email}</span>.
+              <span className="font-medium text-stone-900 break-all">
+                {orderComplete.shipping.email}
+              </span>
+              .
             </p>
           </div>
 
-          <div className="bg-[#FAFAF8] border border-stone-200 rounded-xl p-5 space-y-3">
+          <div className="bg-[#FAFAF8] border border-stone-200 rounded-xl p-4 sm:p-5 space-y-3">
             <p className="text-xs text-stone-500">Order number — screenshot or copy for support</p>
-            <div className="flex items-center justify-center gap-3">
-              <span className="font-mono text-xl font-semibold text-stone-900">
+            <div className="flex flex-wrap items-center justify-center gap-2.5 sm:gap-3">
+              <span className="font-mono text-lg sm:text-xl font-semibold text-stone-900">
                 {orderComplete.orderId}
               </span>
               <button
@@ -296,7 +461,7 @@ const CheckoutFormInner: React.FC<CheckoutFormInnerProps> = ({
                   setCopiedOrderNum(true);
                   setTimeout(() => setCopiedOrderNum(false), 2000);
                 }}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-white border border-stone-300 hover:border-stone-500 rounded-lg text-stone-800 transition-colors"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold bg-white border border-stone-300 hover:border-stone-500 rounded-xl text-stone-800 transition-colors min-h-[40px]"
               >
                 {copiedOrderNum ? (
                   <>
@@ -313,16 +478,18 @@ const CheckoutFormInner: React.FC<CheckoutFormInnerProps> = ({
             </div>
           </div>
 
-          <div className="text-left border-t border-stone-200 pt-5 space-y-2 text-sm">
-            <div className="flex justify-between text-stone-600">
-              <span>Style & pack</span>
+          <div className="text-left border-t border-stone-200 pt-4 sm:pt-5 space-y-2.5 text-sm">
+            <div className="flex flex-col sm:flex-row sm:justify-between gap-0.5 text-stone-600">
+              <span>Style &amp; pack</span>
               <span className="font-medium text-stone-900">
                 {selectedStyle.name} · {quote.packSummary}
               </span>
             </div>
-            <div className="flex justify-between text-stone-600">
+            <div className="flex justify-between gap-2 text-stone-600">
               <span>Estimated arrival</span>
-              <span className="font-medium text-stone-900">{orderComplete.estimatedDelivery}</span>
+              <span className="font-medium text-stone-900 text-right">
+                {orderComplete.estimatedDelivery}
+              </span>
             </div>
             <div className="flex justify-between text-stone-900 font-bold pt-2 border-t border-stone-100">
               <span>Total paid</span>
@@ -331,17 +498,17 @@ const CheckoutFormInner: React.FC<CheckoutFormInnerProps> = ({
           </div>
 
           {orderComplete.digitalPack && (
-            <div className="bg-[#FFC83D]/25 border-2 border-[#1F1815] rounded-2xl p-4 space-y-2">
+            <div className="bg-[#FFC83D]/25 border-2 border-[#1F1815] rounded-2xl p-4 space-y-2.5">
               <p className="font-display text-sm font-bold text-[#1F1815]">
                 Your Digital Sticker Pack is ready!
               </p>
               <a
                 href={artworkPreview}
                 download={`pawpeel-${selectedStyle.id}-digital-sticker.png`}
-                className="btn-paw-primary inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-bold rounded-xl w-full"
+                className="btn-paw-primary inline-flex items-center justify-center gap-2 px-4 py-3 text-xs font-bold rounded-xl w-full min-h-[46px]"
               >
                 <Download className="w-4 h-4" />
-                Download Transparent PNG (iMessage & WhatsApp)
+                Download Transparent PNG (iMessage &amp; WhatsApp)
               </a>
             </div>
           )}
@@ -349,7 +516,7 @@ const CheckoutFormInner: React.FC<CheckoutFormInnerProps> = ({
           <button
             type="button"
             onClick={onStartNewOrder}
-            className="w-full py-3 px-5 text-sm font-semibold text-white bg-[#18181B] hover:bg-stone-800 rounded-xl transition-colors"
+            className="w-full py-3.5 px-5 text-sm font-semibold text-white bg-[#18181B] hover:bg-stone-800 rounded-xl transition-colors min-h-[48px]"
           >
             Make another pet sticker
           </button>
@@ -359,34 +526,85 @@ const CheckoutFormInner: React.FC<CheckoutFormInnerProps> = ({
   }
 
   return (
-    <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 lg:py-10">
-      <div className="sticker-card rounded-2xl px-5 py-4 mb-8 flex items-center justify-between gap-4 bg-[#FFC83D]" style={{ backgroundColor: '#FFC83D' }}>
-        <div>
-          <p className="text-xs font-extrabold text-[#1F1815]/75">
+    <main className="max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8 pt-4 pb-12 sm:py-8 lg:py-10">
+      {/* Compact Step 2 Header */}
+      <div
+        className="sticker-card rounded-2xl px-4 py-3 sm:px-5 sm:py-4 mb-4 sm:mb-8 flex items-center justify-between gap-3 bg-[#FFC83D]"
+        style={{ backgroundColor: '#FFC83D' }}
+      >
+        <div className="min-w-0">
+          <p className="text-[11px] sm:text-xs font-extrabold text-[#1F1815]/75">
             Step 2 of 2 · Express Checkout
           </p>
-          <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#1F1815]">
-            Complete your sticker order
+          <h1 className="font-display text-xl sm:text-3xl font-bold tracking-tight text-[#1F1815] truncate">
+            Complete your order
           </h1>
         </div>
         <button
           type="button"
           onClick={onBackToStudio}
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-[#1F1815] bg-white border-2 border-[#1F1815] hover:bg-[#FFFBF0] rounded-xl transition-colors whitespace-nowrap"
+          className="inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-2 text-xs font-bold text-[#1F1815] bg-white border-2 border-[#1F1815] hover:bg-[#FFFBF0] rounded-xl transition-colors whitespace-nowrap shrink-0 min-h-[42px]"
         >
           <ArrowLeft className="w-4 h-4" />
           Edit design
         </button>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-start">
+      {/* Mobile Collapsible Top Order Summary & Quick Editor (Shoppers verify artwork & edit pack/promo BEFORE Apple Pay!) */}
+      <div className="lg:hidden sticker-card rounded-2xl mb-4 overflow-hidden">
+        <button
+          type="button"
+          onClick={() => setMobileSummaryOpen((prev) => !prev)}
+          aria-expanded={mobileSummaryOpen}
+          className="w-full p-3.5 flex items-center justify-between gap-3 text-left bg-white min-h-[68px]"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-12 h-12 rounded-xl bg-[#F3F1EC] border border-stone-200 p-1.5 shrink-0 flex items-center justify-center">
+              <img
+                src={artworkPreview}
+                alt={`${selectedStyle.name} approved sticker artwork`}
+                referrerPolicy="no-referrer"
+                className="w-full h-full object-contain"
+              />
+            </div>
+            <div className="min-w-0">
+              <p className="font-display text-sm font-bold text-[#1F1815] truncate">
+                {selectedStyle.name} · {studio.sheets} sh ({quote.stickerCount})
+              </p>
+              <p className="text-xs font-semibold text-[#EF6D55] inline-flex items-center gap-1">
+                {mobileSummaryOpen ? 'Hide summary' : 'Edit pack or promo'}
+                {mobileSummaryOpen ? (
+                  <ChevronUp className="w-3.5 h-3.5" />
+                ) : (
+                  <ChevronDown className="w-3.5 h-3.5" />
+                )}
+              </p>
+            </div>
+          </div>
+
+          <div className="text-right shrink-0 tabular-nums">
+            <p className="font-display text-lg font-extrabold text-[#1F1815] leading-tight">
+              ${quote.total.toFixed(2)}
+            </p>
+            <p className="text-[11px] font-bold text-emerald-700">Free ship</p>
+          </div>
+        </button>
+
+        {mobileSummaryOpen && (
+          <div className="px-4 pb-4 pt-3 border-t border-stone-200 bg-white animate-fade-up">
+            {renderOrderSummaryDetails()}
+          </div>
+        )}
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-8 lg:gap-10 items-start">
         {/* LEFT COLUMN: Express Checkout + Shipping + Stripe Card */}
-        <div className="lg:col-span-7 space-y-6">
+        <div className="lg:col-span-7 space-y-4 sm:space-y-6">
           {/* 1-Tap Wallet Express Checkout (Apple Pay / Google Pay / Link) */}
-          <section className="sticker-card rounded-3xl p-5 sm:p-6">
+          <section className="sticker-card rounded-2xl sm:rounded-3xl p-4 sm:p-6">
             <div className="flex items-center justify-between mb-3">
               <h2 className="font-display text-base font-bold text-stone-900">Express checkout</h2>
-              <span className="text-xs text-stone-500">Fastest on mobile</span>
+              <span className="text-xs font-semibold text-emerald-700">1-tap fastest pay</span>
             </div>
             <div className="min-h-[48px]">
               <ExpressCheckoutElement
@@ -412,14 +630,22 @@ const CheckoutFormInner: React.FC<CheckoutFormInnerProps> = ({
             )}
           </section>
 
+          <div className="flex items-center gap-3 px-2" aria-hidden="true">
+            <div className="h-px flex-1 bg-[#1F1815]/15" />
+            <span className="text-xs font-bold text-[#6A5D55] whitespace-nowrap">
+              Or ship &amp; pay with card
+            </span>
+            <div className="h-px flex-1 bg-[#1F1815]/15" />
+          </div>
+
           {/* Standard Shipping + Card Payment Form */}
-          <form onSubmit={handleCardSubmit} className="space-y-6">
-            <section className="sticker-card rounded-3xl p-5 sm:p-6 space-y-4">
+          <form onSubmit={handleCardSubmit} className="space-y-4 sm:space-y-6">
+            <section className="sticker-card rounded-2xl sm:rounded-3xl p-4 sm:p-6 space-y-3.5 sm:space-y-4">
               <h2 className="font-display text-base font-bold text-stone-900">
                 Shipping address (U.S.)
               </h2>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 sm:gap-4">
                 <div>
                   <label
                     htmlFor="ship-fullName"
@@ -433,10 +659,11 @@ const CheckoutFormInner: React.FC<CheckoutFormInnerProps> = ({
                     type="text"
                     required
                     autoComplete="name"
+                    enterKeyHint="next"
                     value={shipping.fullName}
                     onChange={handleFieldChange}
                     placeholder="Jordan Taylor"
-                    className="w-full px-3.5 py-2.5 text-sm border border-stone-300 rounded-lg focus:outline-none focus:border-stone-900"
+                    className={INPUT_CLASS}
                   />
                 </div>
                 <div>
@@ -450,12 +677,16 @@ const CheckoutFormInner: React.FC<CheckoutFormInnerProps> = ({
                     id="ship-email"
                     name="email"
                     type="email"
+                    inputMode="email"
+                    autoCapitalize="none"
+                    autoCorrect="off"
                     required
                     autoComplete="email"
+                    enterKeyHint="next"
                     value={shipping.email}
                     onChange={handleFieldChange}
                     placeholder="you@example.com"
-                    className="w-full px-3.5 py-2.5 text-sm border border-stone-300 rounded-lg focus:outline-none focus:border-stone-900"
+                    className={INPUT_CLASS}
                   />
                 </div>
               </div>
@@ -473,10 +704,11 @@ const CheckoutFormInner: React.FC<CheckoutFormInnerProps> = ({
                   type="text"
                   required
                   autoComplete="address-line1"
+                  enterKeyHint="next"
                   value={shipping.address}
                   onChange={handleFieldChange}
                   placeholder="123 Oak Street"
-                  className="w-full px-3.5 py-2.5 text-sm border border-stone-300 rounded-lg focus:outline-none focus:border-stone-900"
+                  className={INPUT_CLASS}
                 />
               </div>
 
@@ -492,15 +724,17 @@ const CheckoutFormInner: React.FC<CheckoutFormInnerProps> = ({
                   name="address2"
                   type="text"
                   autoComplete="address-line2"
+                  enterKeyHint="next"
                   value={shipping.address2}
                   onChange={handleFieldChange}
                   placeholder="Apt 4B"
-                  className="w-full px-3.5 py-2.5 text-sm border border-stone-300 rounded-lg focus:outline-none focus:border-stone-900"
+                  className={INPUT_CLASS}
                 />
               </div>
 
-              <div className="grid grid-cols-6 gap-3">
-                <div className="col-span-3">
+              {/* Mobile-Friendly City / State / ZIP Layout: Full-width City + 2-col State & ZIP on phones */}
+              <div className="grid grid-cols-2 sm:grid-cols-6 gap-3">
+                <div className="col-span-2 sm:col-span-3">
                   <label
                     htmlFor="ship-city"
                     className="block text-xs font-semibold text-stone-700 mb-1.5"
@@ -513,13 +747,14 @@ const CheckoutFormInner: React.FC<CheckoutFormInnerProps> = ({
                     type="text"
                     required
                     autoComplete="address-level2"
+                    enterKeyHint="next"
                     value={shipping.city}
                     onChange={handleFieldChange}
                     placeholder="Austin"
-                    className="w-full px-3.5 py-2.5 text-sm border border-stone-300 rounded-lg focus:outline-none focus:border-stone-900"
+                    className={INPUT_CLASS}
                   />
                 </div>
-                <div className="col-span-1">
+                <div className="col-span-1 sm:col-span-1">
                   <label
                     htmlFor="ship-state"
                     className="block text-xs font-semibold text-stone-700 mb-1.5"
@@ -532,14 +767,16 @@ const CheckoutFormInner: React.FC<CheckoutFormInnerProps> = ({
                     type="text"
                     required
                     maxLength={2}
+                    autoCapitalize="characters"
                     autoComplete="address-level1"
+                    enterKeyHint="next"
                     value={shipping.state}
                     onChange={handleFieldChange}
                     placeholder="TX"
-                    className="w-full px-3 py-2.5 text-sm border border-stone-300 rounded-lg focus:outline-none focus:border-stone-900 uppercase"
+                    className={`${INPUT_CLASS} uppercase`}
                   />
                 </div>
-                <div className="col-span-2">
+                <div className="col-span-1 sm:col-span-2">
                   <label
                     htmlFor="ship-zip"
                     className="block text-xs font-semibold text-stone-700 mb-1.5"
@@ -550,12 +787,14 @@ const CheckoutFormInner: React.FC<CheckoutFormInnerProps> = ({
                     id="ship-zip"
                     name="zip"
                     type="text"
+                    inputMode="numeric"
                     required
                     autoComplete="postal-code"
+                    enterKeyHint="done"
                     value={shipping.zip}
                     onChange={handleFieldChange}
                     placeholder="78701"
-                    className="w-full px-3.5 py-2.5 text-sm border border-stone-300 rounded-lg focus:outline-none focus:border-stone-900 tabular-nums"
+                    className={`${INPUT_CLASS} tabular-nums`}
                   />
                 </div>
               </div>
@@ -563,13 +802,13 @@ const CheckoutFormInner: React.FC<CheckoutFormInnerProps> = ({
 
             {/* High-Margin Checkout Order Bump (+$3.99 Digital Sticker Pack) */}
             <label
-              className={`block rounded-3xl p-5 border-2 cursor-pointer transition-all ${
+              className={`block rounded-2xl sm:rounded-3xl p-4 sm:p-5 border-2 cursor-pointer transition-all ${
                 studio.includeDigitalPack
-                  ? 'border-[#1F1815] bg-[#FFC83D] shadow-[5px_5px_0_0_#1F1815]'
-                  : 'border-[#1F1815] bg-white shadow-[5px_5px_0_0_#1F1815] hover:bg-[#FFFBF0]'
+                  ? 'border-[#1F1815] bg-[#FFC83D] shadow-[4px_4px_0_0_#1F1815] sm:shadow-[5px_5px_0_0_#1F1815]'
+                  : 'border-[#1F1815] bg-white shadow-[4px_4px_0_0_#1F1815] sm:shadow-[5px_5px_0_0_#1F1815] hover:bg-[#FFFBF0]'
               }`}
             >
-              <div className="flex items-start gap-3.5">
+              <div className="flex items-start gap-3">
                 <input
                   type="checkbox"
                   checked={studio.includeDigitalPack}
@@ -579,26 +818,25 @@ const CheckoutFormInner: React.FC<CheckoutFormInnerProps> = ({
                   className="mt-1 h-5 w-5 accent-[#EF6D55] rounded shrink-0"
                 />
                 <div className="flex-1 min-w-0">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-display text-base font-bold text-[#1F1815] inline-flex items-center gap-1.5">
-                      <Sparkles className="w-4 h-4 text-[#EF6D55]" />
-                      Add Digital Sticker Pack for iMessage & WhatsApp
+                  <div className="flex items-start justify-between gap-2">
+                    <span className="font-display text-sm sm:text-base font-bold text-[#1F1815] inline-flex items-center gap-1.5 leading-snug">
+                      <Sparkles className="w-4 h-4 text-[#EF6D55] shrink-0" />
+                      Add Digital Sticker Pack (iMessage &amp; WhatsApp)
                     </span>
-                    <span className="font-display text-base font-bold text-[#1F1815] tabular-nums">
+                    <span className="font-display text-sm sm:text-base font-bold text-[#1F1815] tabular-nums shrink-0">
                       +$3.99
                     </span>
                   </div>
                   <p className="text-xs font-medium text-[#4A403A] mt-1 leading-relaxed">
-                    Instant download of your high-res transparent die-cut PNG right after checkout—use
-                    your pet as a sticker in texts, Instagram Stories, and group chats while your
-                    vinyl sheets ship.
+                    Instant transparent PNG download right after checkout for texts, Instagram
+                    Stories, and group chats while your vinyl sheets ship.
                   </p>
                 </div>
               </div>
             </label>
 
-            <section className="sticker-card rounded-3xl p-5 sm:p-6 space-y-4">
-              <div className="flex items-center justify-between">
+            <section className="sticker-card rounded-2xl sm:rounded-3xl p-4 sm:p-6 space-y-4">
+              <div className="flex items-center justify-between gap-2">
                 <h2 className="font-display text-base font-bold text-[#1F1815]">Payment details</h2>
                 <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#6A5D55]">
                   <Lock className="w-3.5 h-3.5" />
@@ -610,8 +848,9 @@ const CheckoutFormInner: React.FC<CheckoutFormInnerProps> = ({
 
               {paymentError && (
                 <div
+                  ref={errorAlertRef}
                   role="alert"
-                  className="text-xs font-medium text-red-700 bg-red-50 border border-red-200 rounded-lg px-3.5 py-2.5"
+                  className="text-xs font-medium text-red-700 bg-red-50 border border-red-200 rounded-xl px-3.5 py-3"
                 >
                   {paymentError}
                 </div>
@@ -620,7 +859,7 @@ const CheckoutFormInner: React.FC<CheckoutFormInnerProps> = ({
               <button
                 type="submit"
                 disabled={isProcessing || !stripe}
-                className="btn-paw-primary w-full py-4 px-5 font-display text-base sm:text-lg font-bold rounded-2xl disabled:opacity-60 inline-flex items-center justify-center gap-2 min-h-[52px]"
+                className="btn-paw-primary w-full py-4 px-5 font-display text-base sm:text-lg font-bold rounded-2xl disabled:opacity-60 inline-flex items-center justify-center gap-2 min-h-[54px]"
               >
                 {isProcessing ? (
                   <>
@@ -630,21 +869,21 @@ const CheckoutFormInner: React.FC<CheckoutFormInnerProps> = ({
                 ) : (
                   <>
                     <Lock className="w-4 h-4" />
-                    Pay ${quote.total.toFixed(2)} & Print My Stickers
+                    Pay ${quote.total.toFixed(2)} &amp; Print Stickers
                   </>
                 )}
               </button>
 
-              <p className="text-xs text-stone-500 text-center">
-                Covered by our 14-day happiness guarantee. Free reprints or full refund if you
+              <p className="text-xs text-stone-500 text-center leading-relaxed">
+                Free U.S. shipping · 14-day happiness guarantee. Free reprints or full refund if you
                 aren’t thrilled.
               </p>
             </section>
           </form>
         </div>
 
-        {/* RIGHT COLUMN: Sticky Order Summary & Quick Bundle Adjuster */}
-        <aside className="sticker-card lg:col-span-5 lg:sticky lg:top-24 rounded-3xl p-5 sm:p-6 space-y-5">
+        {/* RIGHT COLUMN (Desktop): Sticky Order Summary & Quick Bundle Adjuster */}
+        <aside className="hidden lg:block sticker-card lg:col-span-5 lg:sticky lg:top-24 rounded-3xl p-6 space-y-5">
           <div className="flex items-center gap-4 pb-5 border-b border-stone-100">
             <div className="w-20 h-20 rounded-xl bg-[#F3F1EC] p-2 shrink-0 flex items-center justify-center">
               <img
@@ -663,127 +902,7 @@ const CheckoutFormInner: React.FC<CheckoutFormInnerProps> = ({
             </div>
           </div>
 
-          {/* Quick Size & Sheet Upgrade Controls */}
-          <div className="space-y-3">
-            <div>
-              <p className="text-xs font-semibold text-stone-700 mb-2">Sticker size</p>
-              <div className="grid grid-cols-3 gap-2">
-                {SIZES.map((s) => (
-                  <button
-                    key={s.id}
-                    type="button"
-                    onClick={() =>
-                      setStudio((prev) => ({ ...prev, sizeId: s.id as StickerSizeId }))
-                    }
-                    className={`py-2 px-2 rounded-lg border text-xs font-semibold transition-colors tabular-nums ${
-                      studio.sizeId === s.id
-                        ? 'border-stone-900 bg-stone-900 text-white'
-                        : 'border-stone-200 bg-[#FAFAF8] text-stone-700 hover:border-stone-400'
-                    }`}
-                  >
-                    {s.size} ({s.stickersPerSheet}/sh)
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div>
-              <p className="text-xs font-semibold text-stone-700 mb-2">Sheet pack</p>
-              <div className="grid grid-cols-3 gap-2">
-                {BUNDLES.map((b) => (
-                  <button
-                    key={b.sheets}
-                    type="button"
-                    onClick={() =>
-                      setStudio((prev) => ({ ...prev, sheets: b.sheets as SheetCount }))
-                    }
-                    className={`py-2 px-2 rounded-lg border text-xs font-semibold transition-colors tabular-nums ${
-                      studio.sheets === b.sheets
-                        ? 'border-[#1F1815] bg-[#FFC83D] text-[#1F1815]'
-                        : 'border-stone-200 bg-[#FAFAF8] text-stone-700 hover:border-stone-400'
-                    }`}
-                  >
-                    {b.sheets} sh · ${(b.cents / 100).toFixed(2)}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          {/* Promo Input */}
-          <form onSubmit={handleApplyPromo} className="pt-4 border-t border-stone-100">
-            <div className="flex gap-2">
-              <div className="relative flex-1">
-                <Tag className="w-3.5 h-3.5 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  value={promoInput}
-                  onChange={(e) => setPromoInput(e.target.value)}
-                  placeholder="Promo code"
-                  aria-label="Promo code"
-                  className="w-full pl-8 pr-3 py-2 text-xs border border-stone-300 rounded-lg focus:outline-none focus:border-stone-900 uppercase font-mono"
-                />
-              </div>
-              <button
-                type="submit"
-                className="px-3.5 py-2 text-xs font-semibold text-stone-800 bg-stone-100 hover:bg-stone-200 rounded-lg transition-colors"
-              >
-                Apply
-              </button>
-            </div>
-            {promoError && <p className="text-xs text-red-600 mt-1.5">{promoError}</p>}
-          </form>
-
-          {/* Price Breakdown */}
-          <div className="pt-4 border-t border-stone-200 space-y-2 text-sm">
-            <div className="flex justify-between text-stone-600">
-              <span>
-                {quote.bundle.name} ({studio.sheets} sheet{studio.sheets > 1 ? 's' : ''})
-              </span>
-              <span className="tabular-nums font-medium text-stone-900">
-                ${quote.subtotal.toFixed(2)}
-              </span>
-            </div>
-
-            {quote.discount > 0 && (
-              <div className="flex justify-between text-emerald-700">
-                <span>Promo ({studio.promoCode})</span>
-                <span className="tabular-nums font-medium">-${quote.discount.toFixed(2)}</span>
-              </div>
-            )}
-
-            {quote.digitalPack > 0 && (
-              <div className="flex justify-between text-stone-700">
-                <span>Digital Sticker PNG Pack</span>
-                <span className="tabular-nums font-medium text-stone-900">
-                  +${quote.digitalPack.toFixed(2)}
-                </span>
-              </div>
-            )}
-
-            <div className="flex justify-between text-stone-600">
-              <span>U.S. standard letter shipping</span>
-              <span className="tabular-nums font-bold text-emerald-700">Free</span>
-            </div>
-
-            <div className="flex justify-between items-baseline pt-3 border-t border-stone-200">
-              <span className="font-display text-base font-bold text-stone-900">Total</span>
-              <span className="font-display text-2xl font-extrabold text-stone-900 tabular-nums">
-                ${quote.total.toFixed(2)}
-              </span>
-            </div>
-          </div>
-
-          <div className="pt-4 border-t border-stone-100 space-y-2 text-xs text-stone-600">
-            <p className="flex items-center gap-2">
-              <Truck className="w-4 h-4 text-stone-400 shrink-0" />
-              Printed in 1–3 business days · 5–7 day tracked U.S. delivery
-            </p>
-            <p className="flex items-center gap-2">
-              <ShieldCheck className="w-4 h-4 text-stone-400 shrink-0" />
-              14-day happiness guarantee · Waterproof 3-mil vinyl
-            </p>
-          </div>
+          {renderOrderSummaryDetails()}
         </aside>
       </div>
     </main>
@@ -832,8 +951,8 @@ export const CheckoutFlow: React.FC<CheckoutFlowProps> = ({
 
   if (keyError) {
     return (
-      <main className="max-w-xl mx-auto px-4 py-20 text-center">
-        <div className="bg-white border border-stone-200 rounded-2xl p-8 space-y-4">
+      <main className="max-w-xl mx-auto px-4 py-14 sm:py-20 text-center">
+        <div className="sticker-card rounded-2xl p-6 sm:p-8 space-y-4">
           <h1 className="font-display text-2xl font-bold text-stone-900">
             Payment gateway unavailable
           </h1>
@@ -841,7 +960,7 @@ export const CheckoutFlow: React.FC<CheckoutFlowProps> = ({
           <button
             type="button"
             onClick={onBackToStudio}
-            className="px-5 py-2.5 text-sm font-semibold text-white bg-[#18181B] rounded-lg hover:bg-stone-800 transition-colors"
+            className="px-5 py-3 text-sm font-semibold text-white bg-[#18181B] rounded-xl hover:bg-stone-800 transition-colors min-h-[46px]"
           >
             Back to Sticker Studio
           </button>
@@ -852,7 +971,7 @@ export const CheckoutFlow: React.FC<CheckoutFlowProps> = ({
 
   if (!stripePromise) {
     return (
-      <main className="max-w-xl mx-auto px-4 py-24 text-center">
+      <main className="max-w-xl mx-auto px-4 py-20 sm:py-24 text-center">
         <Loader2 className="w-7 h-7 animate-spin text-[#E04F33] mx-auto mb-3" />
         <p className="text-sm font-medium text-stone-600">Loading secure checkout...</p>
       </main>
@@ -869,11 +988,11 @@ export const CheckoutFlow: React.FC<CheckoutFlowProps> = ({
         appearance: {
           theme: 'stripe',
           variables: {
-            colorPrimary: '#E04F33',
-            colorText: '#18181B',
+            colorPrimary: '#EF6D55',
+            colorText: '#1F1815',
             colorBackground: '#FFFFFF',
             fontFamily: '"Plus Jakarta Sans", system-ui, sans-serif',
-            borderRadius: '8px',
+            borderRadius: '12px',
           },
         },
       }}

@@ -20,11 +20,24 @@
     font-family: var(--font-sans);
     background-color: var(--color-cream);
     color: var(--color-ink);
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    overflow-x: clip;
   }
 
   h1, h2, h3, h4 {
     font-family: var(--font-display);
     text-wrap: balance;
+  }
+
+  button,
+  a,
+  label,
+  input,
+  textarea {
+    touch-action: manipulation;
   }
 
   button:not(:disabled),
@@ -36,6 +49,19 @@
     outline: 2px solid #EF6D55;
     outline-offset: 2px;
   }
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.pb-safe {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
 }
 
 .paw-dot-bg {

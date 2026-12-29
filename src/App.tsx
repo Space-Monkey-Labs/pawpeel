@@ -218,7 +218,11 @@ export default function App() {
         {currentPage === 'admin' && <AdminDashboard onBack={() => navigate('home')} />}
       </div>
 
-      <Footer onNavigate={navigate} onOpenContact={() => setShowContactModal(true)} />
+      <Footer
+        onNavigate={navigate}
+        onOpenContact={() => setShowContactModal(true)}
+        extraBottomSpace={currentPage === 'studio'}
+      />
 
       {showContactModal && <ContactModal onClose={() => setShowContactModal(false)} />}
     </div>

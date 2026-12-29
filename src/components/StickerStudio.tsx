@@ -1,7 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowRight,
+  Camera,
   Check,
+  ChevronDown,
+  ChevronUp,
   Download,
   Loader2,
   Mail,
@@ -70,6 +73,7 @@ export const StickerStudio: React.FC<StickerStudioProps> = ({
   onProceedToCheckout,
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const previewStageRef = useRef<HTMLDivElement>(null);
   const [previewMode, setPreviewMode] = useState<PreviewMode>('sticker');
   const [isGenerating, setIsGenerating] = useState(false);
   const [progress, setProgress] = useState<GenerationProgress>({
@@ -80,6 +84,7 @@ export const StickerStudio: React.FC<StickerStudioProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [promoInput, setPromoInput] = useState(studio.promoCode || '');
   const [promoFeedback, setPromoFeedback] = useState<string | null>(null);
+  const [promoSectionOpen, setPromoSectionOpen] = useState(() => Boolean(studio.promoCode));
   const [leadEmail, setLeadEmail] = useState('');
   const [isSendingLead, setIsSendingLead] = useState(false);
   const [leadError, setLeadError] = useState<string | null>(null);
@@ -97,6 +102,8 @@ export const StickerStudio: React.FC<StickerStudioProps> = ({
     studio.mixSizes
   );
   const hasGeneratedArtwork = Boolean(currentGenerated);
+  const hasActivePromo = getPromoDiscountRate(studio.promoCode) > 0;
+  const needsPhotoFirst = !hasGeneratedArtwork && !studio.originalPhoto;
 
   const runGeneration = async (
     photoDataUrl: string,
@@ -169,6 +176,9 @@ export const StickerStudio: React.FC<StickerStudioProps> = ({
           isSampleMode: false,
           generatedByStyle: {},
         }));
+        if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+          previewStageRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
         void runGeneration(dataUrl, studio.selectedStyleId, studio.petType, true);
       }
     };
@@ -178,6 +188,9 @@ export const StickerStudio: React.FC<StickerStudioProps> = ({
   const handleSelectStyle = (styleId: string) => {
     setStudio((prev) => ({ ...prev, selectedStyleId: styleId }));
     if (studio.originalPhoto && !studio.generatedByStyle[styleId]) {
+      if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+        previewStageRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
       void runGeneration(studio.originalPhoto, styleId, studio.petType);
     }
   };
@@ -195,7 +208,8 @@ export const StickerStudio: React.FC<StickerStudioProps> = ({
   };
 
   const handleTrySample = () => {
-    const sampleStyle = STICKER_STYLES.find((s) => s.id === studio.selectedStyleId) || STICKER_STYLES[2];
+    const sampleStyle =
+      STICKER_STYLES.find((s) => s.id === studio.selectedStyleId) || STICKER_STYLES[2];
     setStudio((prev) => ({
       ...prev,
       originalPhoto: null,
@@ -263,7 +277,6 @@ export const StickerStudio: React.FC<StickerStudioProps> = ({
       ctx.fillStyle = '#FAFAF8';
       ctx.fillRect(0, 0, 1080, 1080);
 
-      // Subtle print dot grid
       ctx.fillStyle = 'rgba(24,24,27,0.06)';
       for (let x = 40; x < 1080; x += 36) {
         for (let y = 40; y < 1080; y += 36) {
@@ -311,7 +324,7 @@ export const StickerStudio: React.FC<StickerStudioProps> = ({
   };
 
   const handleContinueCheckout = () => {
-    if (!hasGeneratedArtwork && !studio.originalPhoto) {
+    if (needsPhotoFirst) {
       fileInputRef.current?.click();
       return;
     }
@@ -326,224 +339,62 @@ export const StickerStudio: React.FC<StickerStudioProps> = ({
     studio.sizeId === 'small' ? 'w-[17%]' : studio.sizeId === 'medium' ? 'w-[24%]' : 'w-[31%]';
 
   return (
-    <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 lg:py-10">
-      {/* Image-to-Ship Workflow Bar */}
-      <div className="sticker-card rounded-2xl px-5 py-4 mb-8 flex flex-col md:flex-row md:items-center justify-between gap-4 bg-[#FFC83D]" style={{ backgroundColor: '#FFC83D' }}>
-        <div>
-          <p className="text-xs font-extrabold text-[#1F1815]/75">
-            Step 1 of 2 · Image-to-Ship Studio
-          </p>
-          <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#1F1815]">
-            Design & preview your custom sheet
-          </h1>
-        </div>
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-bold text-[#1F1815]">
-          <span>1. Upload & Style</span>
-          <span aria-hidden="true">→</span>
-          <span>2. Preview Mockup</span>
-          <span aria-hidden="true">→</span>
-          <span className="opacity-60">3. Express Pay & Ship</span>
-        </div>
-      </div>
+    <>
+      <main className="max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8 pt-4 pb-28 sm:py-8 lg:py-10">
+        {/* Shared Hidden File Input */}
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="image/*"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            if (file) handlePhotoFile(file);
+            e.target.value = '';
+          }}
+          className="hidden"
+        />
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-start">
-        {/* LEFT COLUMN: Sticky Interactive Preview Stage */}
-        <div className="lg:col-span-6 lg:sticky lg:top-24 space-y-4">
-          {/* Interactive View Switcher (Segmented Control) */}
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div
-              role="tablist"
-              aria-label="Sticker preview surface"
-              className="inline-flex items-center p-1 bg-white border-2 border-[#1F1815] rounded-xl shadow-[3px_3px_0_0_#1F1815]"
-            >
-              {(
-                [
-                  { id: 'sticker', label: 'Die-cut' },
-                  { id: 'sheet', label: 'Sheet' },
-                  { id: 'bottle', label: 'Bottle' },
-                  { id: 'laptop', label: 'Laptop' },
-                ] as { id: PreviewMode; label: string }[]
-              ).map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={previewMode === tab.id}
-                  onClick={() => setPreviewMode(tab.id)}
-                  className={`px-3.5 py-1.5 text-xs font-bold rounded-lg transition-colors whitespace-nowrap ${
-                    previewMode === tab.id
-                      ? 'bg-[#FFC83D] text-[#1F1815]'
-                      : 'text-[#4A403A] hover:text-[#1F1815]'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              ))}
+        {/* Desktop & Tablet Workflow Banner (Compact on mobile to save above-the-fold space) */}
+        <div
+          className="sticker-card rounded-2xl px-4 py-3 sm:px-5 sm:py-4 mb-4 sm:mb-8 flex flex-col md:flex-row md:items-center justify-between gap-2 sm:gap-4 bg-[#FFC83D]"
+          style={{ backgroundColor: '#FFC83D' }}
+        >
+          <div className="flex items-center justify-between gap-3 md:block">
+            <div>
+              <p className="text-[11px] sm:text-xs font-extrabold text-[#1F1815]/75">
+                Step 1 of 2 · Sticker Studio
+              </p>
+              <h1 className="font-display text-xl sm:text-3xl font-bold tracking-tight text-[#1F1815] leading-tight">
+                Design &amp; preview your sheet
+              </h1>
             </div>
-
-            <div className="flex items-center gap-2">
-              {studio.originalPhoto && (
-                <button
-                  type="button"
-                  disabled={isGenerating}
-                  onClick={() =>
-                    void runGeneration(
-                      studio.originalPhoto!,
-                      selectedStyle.id,
-                      studio.petType,
-                      true
-                    )
-                  }
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-[#1F1815] bg-white border-2 border-[#1F1815] hover:bg-[#FFFBF0] rounded-xl transition-colors disabled:opacity-50 whitespace-nowrap"
-                >
-                  <RefreshCw className={`w-3.5 h-3.5 ${isGenerating ? 'animate-spin' : ''}`} />
-                  Regenerate
-                </button>
-              )}
+            {studio.originalPhoto && (
               <button
                 type="button"
-                disabled={isDownloadingPreview || isGenerating}
-                onClick={() => void handleDownloadShareCard()}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-[#1F1815] bg-white border-2 border-[#1F1815] hover:bg-[#FFFBF0] rounded-xl transition-colors disabled:opacity-50 whitespace-nowrap"
+                onClick={() => fileInputRef.current?.click()}
+                className="lg:hidden inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold text-[#1F1815] bg-white border-2 border-[#1F1815] rounded-xl whitespace-nowrap shrink-0 min-h-[40px]"
               >
-                <Download className="w-3.5 h-3.5" />
-                Save preview
+                <Camera className="w-3.5 h-3.5" />
+                New photo
               </button>
-            </div>
-          </div>
-
-          {/* Primary Preview Canvas */}
-          <div className="sticker-card relative aspect-square w-full rounded-3xl overflow-hidden bg-white flex items-center justify-center">
-            {previewMode === 'sticker' && (
-              <div className="w-full h-full studio-dot-grid flex items-center justify-center p-10 sm:p-14">
-                <img
-                  src={activePreviewImage}
-                  alt={`${selectedStyle.name} die-cut vinyl pet sticker preview`}
-                  referrerPolicy="no-referrer"
-                  className="max-w-full max-h-full object-contain sticker-drop transition-opacity duration-200"
-                />
-              </div>
-            )}
-
-            {previewMode === 'sheet' && (
-              <div className="w-full h-full bg-[#F3F1EC] p-6 sm:p-10 flex items-center justify-center">
-                <div className="w-full max-w-[380px] aspect-[8.5/11] bg-white rounded-lg border border-stone-200 shadow-md p-4 sm:p-5 flex flex-col justify-between">
-                  <div className="flex items-center justify-between text-[10px] font-medium text-stone-400 pb-2 border-b border-stone-100">
-                    <span>PawPeel Kiss-Cut Vinyl Sheet</span>
-                    <span className="tabular-nums">
-                      {quote.size.stickersPerSheet} × {quote.size.size}
-                    </span>
-                  </div>
-                  <div
-                    className="grid gap-2 flex-1 place-items-center py-2"
-                    style={{
-                      gridTemplateColumns: `repeat(${quote.size.gridCols}, minmax(0, 1fr))`,
-                    }}
-                  >
-                    {Array.from({ length: quote.size.stickersPerSheet }).map((_, idx) => (
-                      <div
-                        key={idx}
-                        className="w-full aspect-square flex items-center justify-center p-0.5 rounded-md border border-dashed border-stone-200/80"
-                      >
-                        <img
-                          src={activePreviewImage}
-                          alt=""
-                          referrerPolicy="no-referrer"
-                          className="w-full h-full object-contain"
-                        />
-                      </div>
-                    ))}
-                  </div>
-                  <div className="text-[10px] text-stone-400 text-center pt-2 border-t border-stone-100">
-                    {selectedStyle.name} · Waterproof UV-Resistant Vinyl
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {previewMode === 'bottle' && (
-              <div className="relative w-full h-full bg-[#F3F1EC]">
-                <img
-                  src={BOTTLE_MOCKUP_IMG}
-                  alt="Matte insulated water bottle preview surface"
-                  referrerPolicy="no-referrer"
-                  className="w-full h-full object-cover"
-                />
-                <img
-                  src={activePreviewImage}
-                  alt={`${selectedStyle.name} sticker applied to water bottle`}
-                  referrerPolicy="no-referrer"
-                  className={`absolute left-1/2 top-[56%] -translate-x-1/2 -translate-y-1/2 object-contain sticker-applied-bottle transition-all duration-200 ${bottleStickerWidth}`}
-                />
-              </div>
-            )}
-
-            {previewMode === 'laptop' && (
-              <div className="relative w-full h-full bg-[#F3F1EC]">
-                <img
-                  src={LAPTOP_MOCKUP_IMG}
-                  alt="Brushed silver laptop lid preview surface"
-                  referrerPolicy="no-referrer"
-                  className="w-full h-full object-cover"
-                />
-                <img
-                  src={activePreviewImage}
-                  alt={`${selectedStyle.name} sticker applied to laptop`}
-                  referrerPolicy="no-referrer"
-                  className={`absolute left-[53%] top-[52%] -translate-x-1/2 -translate-y-1/2 -rotate-3 object-contain sticker-applied-laptop transition-all duration-200 ${laptopStickerWidth}`}
-                />
-              </div>
-            )}
-
-            {/* Live SSE Generation Overlay */}
-            {isGenerating && (
-              <div className="absolute inset-0 z-20 bg-white/90 backdrop-blur-xs flex flex-col items-center justify-center p-8 text-center">
-                <Loader2 className="w-8 h-8 text-[#E04F33] animate-spin mb-4" />
-                <p className="font-display text-lg font-bold text-stone-900">
-                  Illustrating your {studio.petType} in {selectedStyle.name}
-                </p>
-                <p className="text-sm text-stone-600 mt-1">
-                  {progress.message || 'Crafting custom die-cut artwork...'}
-                </p>
-                <div className="w-full max-w-xs h-1.5 bg-stone-200 rounded-full overflow-hidden mt-5">
-                  <div
-                    className="h-full bg-[#E04F33] transition-all duration-300"
-                    style={{ width: `${Math.max(12, progress.progress)}%` }}
-                  />
-                </div>
-                <p className="text-xs text-stone-500 mt-2 tabular-nums">
-                  {Math.round(progress.progress)}% complete
-                </p>
-              </div>
             )}
           </div>
-
-          {/* Clean Unboxed Artwork Metadata */}
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-stone-500 px-1">
-            <span>
-              {hasGeneratedArtwork && studio.originalPhoto
-                ? `Your custom ${selectedStyle.name} artwork`
-                : `Example ${selectedStyle.name} preview — upload your pet to personalize`}
-            </span>
-            <span className="tabular-nums">
-              {quote.stickerCount} stickers · {quote.size.size} longest edge
-            </span>
+          <div className="hidden md:flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-bold text-[#1F1815]">
+            <span>1. Upload &amp; Style</span>
+            <span aria-hidden="true">→</span>
+            <span>2. Preview Mockup</span>
+            <span aria-hidden="true">→</span>
+            <span className="opacity-60">3. Express Pay &amp; Ship</span>
           </div>
-
-          {currentGenerated?.usedFallback && studio.originalPhoto && (
-            <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3.5 py-2.5">
-              Preview studio is showing a local style sample because the live illustration server
-              could not be reached right now. Tap Regenerate to retry live generation.
-            </p>
-          )}
         </div>
 
-        {/* RIGHT COLUMN: Contiguous Configuration & Purchase Module */}
-        <div className="lg:col-span-6 space-y-6">
-          {/* 1. Pet Photo & Pet Type */}
-          <section className="sticker-card rounded-3xl p-5 sm:p-6">
-            <div className="flex items-center justify-between gap-4 mb-4">
-              <h2 className="font-display text-lg font-bold text-[#1F1815]">1. Your pet photo</h2>
+        {/* Mobile First-Run Upload Prompt: If user landed directly on Studio with no photo yet, make upload 1-tap above the fold */}
+        {needsPhotoFirst && (
+          <div className="lg:hidden sticker-card rounded-2xl p-4 mb-4 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-display text-base font-bold text-[#1F1815]">
+                Upload your {studio.petType}’s photo
+              </span>
               <div
                 role="group"
                 aria-label="Pet type"
@@ -554,7 +405,7 @@ export const StickerStudio: React.FC<StickerStudioProps> = ({
                     key={type}
                     type="button"
                     onClick={() => handlePetTypeChange(type)}
-                    className={`px-3 py-1 text-xs font-bold rounded-lg transition-colors capitalize ${
+                    className={`px-3 py-1 text-xs font-bold rounded-lg transition-colors capitalize min-h-[34px] ${
                       studio.petType === type
                         ? 'bg-[#FFC83D] text-[#1F1815]'
                         : 'text-[#4A403A] hover:text-[#1F1815]'
@@ -566,384 +417,704 @@ export const StickerStudio: React.FC<StickerStudioProps> = ({
               </div>
             </div>
 
-            {studio.originalPhoto ? (
-              <div className="flex items-center justify-between gap-4 p-3 bg-[#FAFAF8] border border-stone-200 rounded-xl">
-                <div className="flex items-center gap-3 min-w-0">
-                  <img
-                    src={studio.originalPhoto}
-                    alt="Uploaded original pet photo"
-                    className="w-14 h-14 rounded-lg object-cover border border-stone-200 shrink-0"
-                  />
-                  <div className="min-w-0">
-                    <p className="text-sm font-semibold text-stone-900 truncate">
-                      Original photo saved
-                    </p>
-                    <p className="text-xs text-stone-500">
-                      Switch any style below without re-uploading
-                    </p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="px-3.5 py-2 text-xs font-semibold text-stone-800 bg-white border border-stone-300 hover:border-stone-500 rounded-lg transition-colors whitespace-nowrap shrink-0"
-                >
-                  Change photo
-                </button>
-              </div>
-            ) : (
-              <div className="space-y-3">
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="w-full border-2 border-dashed border-stone-300 hover:border-[#E04F33] bg-[#FAFAF8] rounded-xl p-5 text-center transition-colors"
-                >
-                  <Upload className="w-5 h-5 text-[#E04F33] mx-auto mb-2" />
-                  <p className="text-sm font-semibold text-stone-900">
-                    Upload your {studio.petType}’s photo
-                  </p>
-                  <p className="text-xs text-stone-500 mt-0.5">
-                    Clear, well-lit face photo · JPG, PNG, WEBP up to 10 MB
-                  </p>
-                </button>
-                {!studio.isSampleMode && (
-                  <button
-                    type="button"
-                    onClick={handleTrySample}
-                    className="text-xs font-semibold text-stone-600 hover:text-[#E04F33] inline-flex items-center gap-1.5 transition-colors"
-                  >
-                    <Sparkles className="w-3.5 h-3.5" />
-                    Or preview with a sample dog first
-                  </button>
-                )}
-              </div>
-            )}
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="btn-paw-primary w-full py-3.5 px-4 rounded-xl font-display text-base font-bold inline-flex items-center justify-center gap-2 min-h-[48px]"
+            >
+              <Camera className="w-4 h-4" />
+              Choose Photo or Take One
+            </button>
 
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="image/*"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (file) handlePhotoFile(file);
-                e.target.value = '';
-              }}
-              className="hidden"
-            />
-
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-[#6A5D55] font-medium">Free preview in 20 sec</span>
+              <button
+                type="button"
+                onClick={handleTrySample}
+                className="font-bold text-[#EF6D55] inline-flex items-center gap-1 min-h-[36px]"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                Try sample dog
+              </button>
+            </div>
             {errorMsg && (
-              <p role="alert" className="mt-3 text-xs font-medium text-red-600">
+              <p role="alert" className="text-xs font-bold text-red-600">
                 {errorMsg}
               </p>
             )}
-          </section>
+          </div>
+        )}
 
-          {/* 2. Choose Illustrated Style */}
-          <section className="sticker-card rounded-3xl p-5 sm:p-6">
-            <div className="flex items-center justify-between gap-2 mb-4">
-              <h2 className="font-display text-lg font-bold text-[#1F1815]">
-                2. Choose style
-              </h2>
-              <span className="text-xs font-bold text-[#EF6D55]">{selectedStyle.name} selected</span>
-            </div>
-
-            <div className="grid grid-cols-3 sm:grid-cols-4 gap-2.5">
-              {STICKER_STYLES.map((style) => {
-                const active = studio.selectedStyleId === style.id;
-                const cached = Boolean(studio.generatedByStyle[style.id]);
-                return (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-8 lg:gap-10 items-start">
+          {/* LEFT COLUMN: Sticky Interactive Preview Stage */}
+          <div ref={previewStageRef} className="lg:col-span-6 lg:sticky lg:top-24 space-y-3 sm:space-y-4">
+            {/* Interactive View Switcher (Full-width 4-tab bar on mobile, inline on desktop) */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3">
+              <div
+                role="tablist"
+                aria-label="Sticker preview surface"
+                className="grid grid-cols-4 sm:inline-flex items-center p-1 bg-white border-2 border-[#1F1815] rounded-xl shadow-[3px_3px_0_0_#1F1815] w-full sm:w-auto"
+              >
+                {(
+                  [
+                    { id: 'sticker', label: 'Die-cut' },
+                    { id: 'sheet', label: 'Sheet' },
+                    { id: 'bottle', label: 'Bottle' },
+                    { id: 'laptop', label: 'Laptop' },
+                  ] as { id: PreviewMode; label: string }[]
+                ).map((tab) => (
                   <button
-                    key={style.id}
+                    key={tab.id}
                     type="button"
-                    disabled={isGenerating}
-                    onClick={() => handleSelectStyle(style.id)}
-                    aria-pressed={active}
-                    className={`p-2 rounded-2xl border-2 text-center transition-all flex flex-col items-center ${
-                      active
-                        ? 'border-[#1F1815] bg-[#FFC83D] shadow-[3px_3px_0_0_#1F1815]'
-                        : 'border-[#1F1815]/20 bg-[#FFFBF0] hover:border-[#1F1815]'
+                    role="tab"
+                    aria-selected={previewMode === tab.id}
+                    onClick={() => setPreviewMode(tab.id)}
+                    className={`px-2 sm:px-3.5 py-2 sm:py-1.5 text-xs font-bold rounded-lg transition-colors whitespace-nowrap min-h-[38px] sm:min-h-[32px] ${
+                      previewMode === tab.id
+                        ? 'bg-[#FFC83D] text-[#1F1815]'
+                        : 'text-[#4A403A] hover:text-[#1F1815]'
                     }`}
                   >
-                    <div className="w-full aspect-square p-1.5 flex items-center justify-center relative">
-                      <img
-                        src={studio.generatedByStyle[style.id]?.uri || style.previewImage}
-                        alt={style.name}
-                        referrerPolicy="no-referrer"
-                        className="w-full h-full object-contain"
-                      />
-                      {cached && studio.originalPhoto && (
-                        <span
-                          aria-label="Preview generated"
-                          className="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-[#8BC34A] border border-[#1F1815] text-[#1F1815] flex items-center justify-center"
-                        >
-                          <Check className="w-2.5 h-2.5 stroke-[3]" />
-                        </span>
-                      )}
-                    </div>
-                    <span className="text-xs font-bold text-[#1F1815] mt-1 truncate w-full">
-                      {style.name}
-                    </span>
+                    {tab.label}
                   </button>
-                );
-              })}
-            </div>
-          </section>
-
-          {/* 3. Size & Sheet Bundle Selection */}
-          <section className="sticker-card rounded-3xl p-5 sm:p-6 space-y-6">
-            <div>
-              <h2 className="font-display text-lg font-bold text-[#1F1815] mb-3">
-                3. Sticker size
-              </h2>
-              <div className="grid grid-cols-3 gap-3">
-                {SIZES.map((size) => {
-                  const active = studio.sizeId === size.id;
-                  return (
-                    <button
-                      key={size.id}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() => setStudio((prev) => ({ ...prev, sizeId: size.id }))}
-                      className={`p-3 rounded-2xl border-2 text-left transition-all ${
-                        active
-                          ? 'border-[#1F1815] bg-[#1F1815] text-[#FFFBF0] shadow-[3px_3px_0_0_#EF6D55]'
-                          : 'border-[#1F1815]/25 bg-[#FFFBF0] text-[#1F1815] hover:border-[#1F1815]'
-                      }`}
-                    >
-                      <span className="font-display text-xl font-bold block tabular-nums">
-                        {size.size}
-                      </span>
-                      <span
-                        className={`text-xs font-semibold block mt-0.5 tabular-nums ${
-                          active ? 'text-[#FFC83D]' : 'text-[#6A5D55]'
-                        }`}
-                      >
-                        {size.stickersPerSheet} / sheet
-                      </span>
-                    </button>
-                  );
-                })}
+                ))}
               </div>
-              <p className="text-xs font-medium text-[#6A5D55] mt-2">
-                Best for: {quote.size.bestFor}
-              </p>
+
+              <div className="flex items-center justify-end gap-2">
+                {studio.originalPhoto && (
+                  <button
+                    type="button"
+                    disabled={isGenerating}
+                    onClick={() =>
+                      void runGeneration(
+                        studio.originalPhoto!,
+                        selectedStyle.id,
+                        studio.petType,
+                        true
+                      )
+                    }
+                    className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 text-xs font-bold text-[#1F1815] bg-white border-2 border-[#1F1815] hover:bg-[#FFFBF0] rounded-xl transition-colors disabled:opacity-50 whitespace-nowrap min-h-[40px] sm:min-h-[34px]"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${isGenerating ? 'animate-spin' : ''}`} />
+                    Regenerate
+                  </button>
+                )}
+                <button
+                  type="button"
+                  disabled={isDownloadingPreview || isGenerating}
+                  onClick={() => void handleDownloadShareCard()}
+                  className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 text-xs font-bold text-[#1F1815] bg-white border-2 border-[#1F1815] hover:bg-[#FFFBF0] rounded-xl transition-colors disabled:opacity-50 whitespace-nowrap min-h-[40px] sm:min-h-[34px]"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  Save preview
+                </button>
+              </div>
             </div>
 
-            <div className="pt-5 border-t border-stone-200">
-              <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-                <h2 className="font-display text-lg font-bold text-[#1F1815]">
-                  4. Choose sheet pack
+            {/* Primary Preview Canvas (Compact 4:3 on mobile so styles sit right below it in view) */}
+            <div className="sticker-card relative aspect-[4/3] sm:aspect-square w-full rounded-2xl sm:rounded-3xl overflow-hidden bg-white flex items-center justify-center">
+              {previewMode === 'sticker' && (
+                <div className="w-full h-full studio-dot-grid flex items-center justify-center p-6 sm:p-14">
+                  <img
+                    src={activePreviewImage}
+                    alt={`${selectedStyle.name} die-cut vinyl pet sticker preview`}
+                    referrerPolicy="no-referrer"
+                    className="max-w-full max-h-full object-contain sticker-drop transition-opacity duration-200"
+                  />
+                </div>
+              )}
+
+              {previewMode === 'sheet' && (
+                <div className="w-full h-full bg-[#F3F1EC] p-3.5 sm:p-10 flex items-center justify-center">
+                  <div className="h-full max-h-full aspect-[8.5/11] bg-white rounded-lg border border-stone-200 shadow-md p-3 sm:p-5 flex flex-col justify-between">
+                    <div className="flex items-center justify-between text-[9px] sm:text-[10px] font-medium text-stone-400 pb-1.5 sm:pb-2 border-b border-stone-100">
+                      <span>PawPeel Vinyl Sheet</span>
+                      <span className="tabular-nums">
+                        {quote.size.stickersPerSheet} × {quote.size.size}
+                      </span>
+                    </div>
+                    <div
+                      className="grid gap-1.5 sm:gap-2 flex-1 place-items-center py-1.5 sm:py-2 min-h-0"
+                      style={{
+                        gridTemplateColumns: `repeat(${quote.size.gridCols}, minmax(0, 1fr))`,
+                      }}
+                    >
+                      {Array.from({ length: quote.size.stickersPerSheet }).map((_, idx) => (
+                        <div
+                          key={idx}
+                          className="w-full aspect-square flex items-center justify-center p-0.5 rounded-md border border-dashed border-stone-200/80 min-h-0"
+                        >
+                          <img
+                            src={activePreviewImage}
+                            alt=""
+                            referrerPolicy="no-referrer"
+                            className="w-full h-full object-contain"
+                          />
+                        </div>
+                      ))}
+                    </div>
+                    <div className="text-[9px] sm:text-[10px] text-stone-400 text-center pt-1.5 sm:pt-2 border-t border-stone-100">
+                      {selectedStyle.name} · Waterproof Vinyl
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {previewMode === 'bottle' && (
+                <div className="relative w-full h-full bg-[#F3F1EC]">
+                  <img
+                    src={BOTTLE_MOCKUP_IMG}
+                    alt="Matte insulated water bottle preview surface"
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-cover"
+                  />
+                  <img
+                    src={activePreviewImage}
+                    alt={`${selectedStyle.name} sticker applied to water bottle`}
+                    referrerPolicy="no-referrer"
+                    className={`absolute left-1/2 top-[56%] -translate-x-1/2 -translate-y-1/2 object-contain sticker-applied-bottle transition-all duration-200 ${bottleStickerWidth}`}
+                  />
+                </div>
+              )}
+
+              {previewMode === 'laptop' && (
+                <div className="relative w-full h-full bg-[#F3F1EC]">
+                  <img
+                    src={LAPTOP_MOCKUP_IMG}
+                    alt="Brushed silver laptop lid preview surface"
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-cover"
+                  />
+                  <img
+                    src={activePreviewImage}
+                    alt={`${selectedStyle.name} sticker applied to laptop`}
+                    referrerPolicy="no-referrer"
+                    className={`absolute left-[53%] top-[52%] -translate-x-1/2 -translate-y-1/2 -rotate-3 object-contain sticker-applied-laptop transition-all duration-200 ${laptopStickerWidth}`}
+                  />
+                </div>
+              )}
+
+              {/* Live SSE Generation Overlay */}
+              {isGenerating && (
+                <div className="absolute inset-0 z-20 bg-white/92 backdrop-blur-xs flex flex-col items-center justify-center p-6 sm:p-8 text-center">
+                  <Loader2 className="w-8 h-8 text-[#E04F33] animate-spin mb-3 sm:mb-4" />
+                  <p className="font-display text-base sm:text-lg font-bold text-stone-900">
+                    Illustrating your {studio.petType} in {selectedStyle.name}
+                  </p>
+                  <p className="text-xs sm:text-sm text-stone-600 mt-1">
+                    {progress.message || 'Crafting custom die-cut artwork...'}
+                  </p>
+                  <div className="w-full max-w-xs h-2 bg-stone-200 rounded-full overflow-hidden mt-4">
+                    <div
+                      className="h-full bg-[#E04F33] transition-all duration-300"
+                      style={{ width: `${Math.max(12, progress.progress)}%` }}
+                    />
+                  </div>
+                  <p className="text-xs text-stone-500 mt-2 tabular-nums font-medium">
+                    {Math.round(progress.progress)}% complete
+                  </p>
+                </div>
+              )}
+            </div>
+
+            {/* Clean Unboxed Artwork Metadata */}
+            <div className="flex flex-wrap items-center justify-between gap-1.5 text-xs text-stone-500 px-1">
+              <span>
+                {hasGeneratedArtwork && studio.originalPhoto
+                  ? `Your custom ${selectedStyle.name} artwork`
+                  : `Example ${selectedStyle.name} preview`}
+              </span>
+              <span className="tabular-nums font-medium text-stone-600">
+                {quote.stickerCount} stickers · {quote.size.size}
+              </span>
+            </div>
+
+            {currentGenerated?.usedFallback && studio.originalPhoto && (
+              <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3.5 py-2.5">
+                Preview studio is showing a local style sample because the live illustration server
+                could not be reached right now. Tap Regenerate to retry live generation.
+              </p>
+            )}
+          </div>
+
+          {/* RIGHT COLUMN: Contiguous Configuration & Purchase Module */}
+          <div className="lg:col-span-6 space-y-4 sm:space-y-6">
+            {/* 2. Choose Illustrated Style (Placed right beneath Preview on mobile via order for instant visual comparison!) */}
+            <section className="sticker-card rounded-2xl sm:rounded-3xl p-4 sm:p-6">
+              <div className="flex items-center justify-between gap-2 mb-3 sm:mb-4">
+                <h2 className="font-display text-base sm:text-lg font-bold text-[#1F1815]">
+                  Choose style
                 </h2>
-                <span className="text-xs font-bold text-emerald-700">
-                  Free U.S. shipping on every order
+                <span className="text-xs font-bold text-[#EF6D55]">
+                  {selectedStyle.name} · swipe all 7
                 </span>
               </div>
 
-              <div className="space-y-2.5">
-                {BUNDLES.map((bundle) => {
-                  const active = studio.sheets === bundle.sheets;
-                  const bundlePreview = quoteSheets(
-                    studio.sizeId,
-                    bundle.sheets,
-                    '',
-                    false,
-                    Boolean(bundle.supportsMixSizes && studio.mixSizes)
-                  );
-                  const perSheet = (bundle.cents / 100 / bundle.sheets).toFixed(2);
+              {/* Horizontal thumb-swipe carousel on mobile; 4-column grid on sm+ */}
+              <div className="flex overflow-x-auto snap-x snap-mandatory gap-2.5 -mx-1 px-1 pb-1.5 no-scrollbar sm:grid sm:grid-cols-4 sm:overflow-visible sm:mx-0 sm:px-0 sm:pb-0">
+                {STICKER_STYLES.map((style) => {
+                  const active = studio.selectedStyleId === style.id;
+                  const cached = Boolean(studio.generatedByStyle[style.id]);
                   return (
                     <button
-                      key={bundle.sheets}
+                      key={style.id}
                       type="button"
+                      disabled={isGenerating}
+                      onClick={() => handleSelectStyle(style.id)}
                       aria-pressed={active}
-                      onClick={() => setStudio((prev) => ({ ...prev, sheets: bundle.sheets }))}
-                      className={`w-full p-4 rounded-2xl border-2 text-left flex items-center justify-between gap-4 transition-all ${
+                      className={`snap-start w-[86px] shrink-0 sm:w-auto p-2 rounded-2xl border-2 text-center transition-all flex flex-col items-center ${
                         active
-                          ? 'border-[#1F1815] bg-[#FFC83D] shadow-[4px_4px_0_0_#1F1815]'
-                          : 'border-[#1F1815]/25 bg-[#FFFBF0] hover:border-[#1F1815]'
+                          ? 'border-[#1F1815] bg-[#FFC83D] shadow-[3px_3px_0_0_#1F1815]'
+                          : 'border-[#1F1815]/20 bg-[#FFFBF0] hover:border-[#1F1815]'
                       }`}
                     >
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <span className="font-display text-base font-bold text-[#1F1815]">
-                            {bundle.name} — {bundle.sheets} sheet{bundle.sheets > 1 ? 's' : ''}
+                      <div className="w-full aspect-square p-1 flex items-center justify-center relative">
+                        <img
+                          src={studio.generatedByStyle[style.id]?.uri || style.previewImage}
+                          alt={style.name}
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-contain"
+                        />
+                        {cached && studio.originalPhoto && (
+                          <span
+                            aria-label="Preview generated"
+                            className="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-[#8BC34A] border border-[#1F1815] text-[#1F1815] flex items-center justify-center"
+                          >
+                            <Check className="w-2.5 h-2.5 stroke-[3]" />
                           </span>
-                          {bundle.callout && (
-                            <span className="text-xs font-extrabold text-[#EF6D55]">
-                              · {bundle.callout}
-                            </span>
-                          )}
-                        </div>
-                        <p className="text-xs font-semibold text-[#4A403A] mt-0.5 tabular-nums">
-                          {bundlePreview.packSummary} · Free U.S. shipping
-                        </p>
+                        )}
                       </div>
-
-                      <div className="text-right shrink-0 tabular-nums">
-                        <span className="font-display text-lg font-bold text-[#1F1815] block">
-                          ${(bundle.cents / 100).toFixed(2)}
-                        </span>
-                        <span className="text-xs font-semibold text-[#4A403A]">
-                          ${perSheet}/sheet
-                        </span>
-                      </div>
+                      <span className="text-[11px] sm:text-xs font-bold text-[#1F1815] mt-1 truncate w-full">
+                        {style.name}
+                      </span>
                     </button>
                   );
                 })}
               </div>
+            </section>
 
-              {/* Mix Sizes Toggle on Multi-Sheet Packs */}
-              {studio.sheets >= 2 && (
-                <label className="mt-3 flex items-start gap-3 p-3.5 rounded-xl bg-[#FFFBF0] border-2 border-[#1F1815]/20 hover:border-[#1F1815] cursor-pointer transition-colors">
-                  <input
-                    type="checkbox"
-                    checked={studio.mixSizes}
-                    onChange={(e) =>
-                      setStudio((prev) => ({ ...prev, mixSizes: e.target.checked }))
-                    }
-                    className="mt-0.5 h-4 w-4 accent-[#EF6D55] rounded"
-                  />
-                  <span className="text-xs leading-snug">
-                    <strong className="text-[#1F1815] block">
-                      Mix sizes at no extra cost ({quote.isMixedSizes ? quote.packSummary : 'split between 3" & 2" mini sheets'})
-                    </strong>
-                    <span className="text-[#6A5D55]">
-                      Get big stickers for water bottles & laptops plus 20/sheet minis for phones & friends.
-                    </span>
-                  </span>
-                </label>
-              )}
-            </div>
-
-            {/* Promo Code Inline Input + Optional 15% Lead Unlock */}
-            <div className="pt-5 border-t border-stone-100 space-y-3">
-              {getPromoDiscountRate(studio.promoCode) === 0 && (
-                <form
-                  onSubmit={handleUnlockPromoEmail}
-                  className="p-3.5 rounded-xl bg-[#FAFAF8] border border-stone-200 space-y-2"
+            {/* 1. Pet Photo & Pet Type (Always shown on desktop; shown compactly on mobile when photo uploaded or in sample mode) */}
+            <section
+              className={`sticker-card rounded-2xl sm:rounded-3xl p-4 sm:p-6 ${
+                needsPhotoFirst ? 'hidden lg:block' : 'block'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-3 mb-3.5 sm:mb-4">
+                <h2 className="font-display text-base sm:text-lg font-bold text-[#1F1815]">
+                  Your pet photo
+                </h2>
+                <div
+                  role="group"
+                  aria-label="Pet type"
+                  className="inline-flex items-center p-1 bg-[#FFFBF0] border-2 border-[#1F1815] rounded-xl"
                 >
-                  <p className="text-xs font-semibold text-stone-900">
-                    Unlock 15% off this pack now
-                  </p>
-                  <div className="flex gap-2">
-                    <div className="relative flex-1">
-                      <Mail className="w-3.5 h-3.5 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                      <input
-                        type="email"
-                        required
-                        value={leadEmail}
-                        onChange={(e) => setLeadEmail(e.target.value)}
-                        placeholder="Enter email for instant 15% off"
-                        aria-label="Email for 15% discount"
-                        className="w-full pl-8 pr-3 py-2 text-xs bg-white border border-stone-300 rounded-lg focus:outline-none focus:border-stone-900"
-                      />
-                    </div>
+                  {(['dog', 'cat'] as PetType[]).map((type) => (
                     <button
-                      type="submit"
-                      disabled={isSendingLead}
-                      className="px-3.5 py-2 text-xs font-semibold text-white bg-[#18181B] hover:bg-stone-800 disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap"
+                      key={type}
+                      type="button"
+                      onClick={() => handlePetTypeChange(type)}
+                      className={`px-3 py-1 text-xs font-bold rounded-lg transition-colors capitalize min-h-[34px] sm:min-h-[30px] ${
+                        studio.petType === type
+                          ? 'bg-[#FFC83D] text-[#1F1815]'
+                          : 'text-[#4A403A] hover:text-[#1F1815]'
+                      }`}
                     >
-                      {isSendingLead ? 'Applying...' : 'Get 15% off'}
+                      {type === 'dog' ? 'Dog' : 'Cat'}
                     </button>
+                  ))}
+                </div>
+              </div>
+
+              {studio.originalPhoto ? (
+                <div className="flex items-center justify-between gap-3 p-3 bg-[#FAFAF8] border border-stone-200 rounded-xl">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <img
+                      src={studio.originalPhoto}
+                      alt="Uploaded original pet photo"
+                      className="w-12 h-12 sm:w-14 sm:h-14 rounded-lg object-cover border border-stone-200 shrink-0"
+                    />
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-stone-900 truncate">
+                        Original photo saved
+                      </p>
+                      <p className="text-xs text-stone-500">
+                        Switch any style without re-uploading
+                      </p>
+                    </div>
                   </div>
-                  {leadError && <p className="text-xs text-red-600">{leadError}</p>}
-                </form>
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="px-3.5 py-2 text-xs font-semibold text-stone-800 bg-white border border-stone-300 hover:border-stone-500 rounded-lg transition-colors whitespace-nowrap shrink-0 min-h-[40px]"
+                  >
+                    Change
+                  </button>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="w-full border-2 border-dashed border-stone-300 hover:border-[#E04F33] bg-[#FAFAF8] rounded-xl p-4 sm:p-5 text-center transition-colors min-h-[96px]"
+                  >
+                    <Upload className="w-5 h-5 text-[#E04F33] mx-auto mb-1.5" />
+                    <p className="text-sm font-semibold text-stone-900">
+                      Upload your {studio.petType}’s photo
+                    </p>
+                    <p className="text-xs text-stone-500 mt-0.5">
+                      Clear, well-lit face photo · JPG, PNG, WEBP up to 10 MB
+                    </p>
+                  </button>
+                  {!studio.isSampleMode && (
+                    <button
+                      type="button"
+                      onClick={handleTrySample}
+                      className="text-xs font-semibold text-stone-600 hover:text-[#E04F33] inline-flex items-center gap-1.5 transition-colors min-h-[36px]"
+                    >
+                      <Sparkles className="w-3.5 h-3.5" />
+                      Or preview with a sample dog first
+                    </button>
+                  )}
+                </div>
               )}
 
-              <form onSubmit={handleApplyPromo} className="flex gap-2">
-                <div className="relative flex-1">
-                  <Tag className="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    value={promoInput}
-                    onChange={(e) => setPromoInput(e.target.value)}
-                    placeholder="Have a promo code?"
-                    aria-label="Promo code"
-                    className="w-full pl-9 pr-3 py-2 text-sm border border-stone-300 rounded-lg focus:outline-none focus:border-stone-900 uppercase font-mono"
-                  />
-                </div>
-                <button
-                  type="submit"
-                  className="px-4 py-2 text-xs font-semibold text-stone-800 bg-stone-100 hover:bg-stone-200 rounded-lg transition-colors whitespace-nowrap"
-                >
-                  Apply
-                </button>
-              </form>
-              {promoFeedback && (
-                <p
-                  className={`text-xs font-medium ${
-                    getPromoDiscountRate(studio.promoCode) > 0
-                      ? 'text-emerald-700'
-                      : 'text-stone-600'
-                  }`}
-                >
-                  {promoFeedback}
+              {errorMsg && (
+                <p role="alert" className="mt-3 text-xs font-medium text-red-600">
+                  {errorMsg}
                 </p>
               )}
-            </div>
+            </section>
 
-            {/* Order Total & Primary Checkout Button */}
-            <div className="pt-5 border-t border-stone-200 space-y-2 text-sm">
-              <div className="flex justify-between text-stone-600">
-                <span>{quote.packSummary}</span>
-                <span className="tabular-nums font-medium text-stone-900">
-                  ${quote.subtotal.toFixed(2)}
-                </span>
+            {/* 3. Size & Sheet Bundle Selection */}
+            <section className="sticker-card rounded-2xl sm:rounded-3xl p-4 sm:p-6 space-y-5 sm:space-y-6">
+              <div>
+                <h2 className="font-display text-base sm:text-lg font-bold text-[#1F1815] mb-2.5 sm:mb-3">
+                  Sticker size
+                </h2>
+                <div className="grid grid-cols-3 gap-2.5 sm:gap-3">
+                  {SIZES.map((size) => {
+                    const active = studio.sizeId === size.id;
+                    return (
+                      <button
+                        key={size.id}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => setStudio((prev) => ({ ...prev, sizeId: size.id }))}
+                        className={`p-3 rounded-2xl border-2 text-left transition-all min-h-[68px] ${
+                          active
+                            ? 'border-[#1F1815] bg-[#1F1815] text-[#FFFBF0] shadow-[3px_3px_0_0_#EF6D55]'
+                            : 'border-[#1F1815]/25 bg-[#FFFBF0] text-[#1F1815] hover:border-[#1F1815]'
+                        }`}
+                      >
+                        <span className="font-display text-lg sm:text-xl font-bold block tabular-nums">
+                          {size.size}
+                        </span>
+                        <span
+                          className={`text-[11px] sm:text-xs font-semibold block mt-0.5 tabular-nums ${
+                            active ? 'text-[#FFC83D]' : 'text-[#6A5D55]'
+                          }`}
+                        >
+                          {size.stickersPerSheet} / sheet
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="text-xs font-medium text-[#6A5D55] mt-2">
+                  Best for: {quote.size.bestFor}
+                </p>
               </div>
 
-              {quote.discount > 0 && (
-                <div className="flex justify-between text-emerald-700">
-                  <span>Promo ({studio.promoCode})</span>
-                  <span className="tabular-nums font-medium">-${quote.discount.toFixed(2)}</span>
-                </div>
-              )}
-
-              {quote.digitalPack > 0 && (
-                <div className="flex justify-between text-stone-700">
-                  <span>Digital iMessage / WhatsApp PNG Pack</span>
-                  <span className="tabular-nums font-medium text-stone-900">
-                    +${quote.digitalPack.toFixed(2)}
+              <div className="pt-4 sm:pt-5 border-t border-stone-200">
+                <div className="flex flex-wrap items-center justify-between gap-1.5 mb-2.5 sm:mb-3">
+                  <h2 className="font-display text-base sm:text-lg font-bold text-[#1F1815]">
+                    Choose sheet pack
+                  </h2>
+                  <span className="text-xs font-bold text-emerald-700">
+                    Free U.S. shipping
                   </span>
                 </div>
-              )}
 
-              <div className="flex justify-between text-stone-600">
-                <span>U.S. tracked letter shipping</span>
-                <span className="tabular-nums font-bold text-emerald-700">Free</span>
+                <div className="space-y-2.5">
+                  {BUNDLES.map((bundle) => {
+                    const active = studio.sheets === bundle.sheets;
+                    const bundlePreview = quoteSheets(
+                      studio.sizeId,
+                      bundle.sheets,
+                      '',
+                      false,
+                      Boolean(bundle.supportsMixSizes && studio.mixSizes)
+                    );
+                    const perSheet = (bundle.cents / 100 / bundle.sheets).toFixed(2);
+                    return (
+                      <button
+                        key={bundle.sheets}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => setStudio((prev) => ({ ...prev, sheets: bundle.sheets }))}
+                        className={`w-full p-3.5 sm:p-4 rounded-2xl border-2 text-left flex items-center justify-between gap-3 transition-all min-h-[68px] ${
+                          active
+                            ? 'border-[#1F1815] bg-[#FFC83D] shadow-[4px_4px_0_0_#1F1815]'
+                            : 'border-[#1F1815]/25 bg-[#FFFBF0] hover:border-[#1F1815]'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                            <span className="font-display text-sm sm:text-base font-bold text-[#1F1815]">
+                              {bundle.name} — {bundle.sheets} sheet{bundle.sheets > 1 ? 's' : ''}
+                            </span>
+                            {bundle.callout && (
+                              <span className="text-[11px] sm:text-xs font-extrabold text-[#EF6D55]">
+                                · {bundle.callout}
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-xs font-semibold text-[#4A403A] mt-0.5 tabular-nums">
+                            {bundlePreview.packSummary}
+                          </p>
+                        </div>
+
+                        <div className="text-right shrink-0 tabular-nums">
+                          <span className="font-display text-base sm:text-lg font-bold text-[#1F1815] block">
+                            ${(bundle.cents / 100).toFixed(2)}
+                          </span>
+                          <span className="text-[11px] sm:text-xs font-semibold text-[#4A403A]">
+                            ${perSheet}/sh
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Mix Sizes Toggle on Multi-Sheet Packs */}
+                {studio.sheets >= 2 && (
+                  <label className="mt-3 flex items-start gap-3 p-3.5 rounded-xl bg-[#FFFBF0] border-2 border-[#1F1815]/20 hover:border-[#1F1815] cursor-pointer transition-colors min-h-[56px]">
+                    <input
+                      type="checkbox"
+                      checked={studio.mixSizes}
+                      onChange={(e) =>
+                        setStudio((prev) => ({ ...prev, mixSizes: e.target.checked }))
+                      }
+                      className="mt-0.5 h-5 w-5 accent-[#EF6D55] rounded shrink-0"
+                    />
+                    <span className="text-xs leading-snug">
+                      <strong className="text-[#1F1815] block">
+                        Mix sizes at no extra cost ({quote.isMixedSizes ? quote.packSummary : 'split 3" & 2" sheets'})
+                      </strong>
+                      <span className="text-[#6A5D55]">
+                        Big stickers for bottles &amp; laptops plus 20/sheet minis for phones &amp; friends.
+                      </span>
+                    </span>
+                  </label>
+                )}
               </div>
 
-              <div className="flex justify-between items-baseline pt-3 border-t border-stone-200">
-                <span className="font-display text-base font-bold text-stone-900">Total</span>
-                <span className="font-display text-2xl font-extrabold text-stone-900 tabular-nums">
-                  ${quote.total.toFixed(2)}
-                </span>
+              {/* Collapsible Promo / 15% Off Drawer — keeps mobile path fast & uncluttered */}
+              <div className="pt-4 border-t border-stone-100">
+                <button
+                  type="button"
+                  onClick={() => setPromoSectionOpen((prev) => !prev)}
+                  aria-expanded={promoSectionOpen}
+                  className="w-full flex items-center justify-between gap-2 py-2 text-left min-h-[44px]"
+                >
+                  <span className="inline-flex items-center gap-2 text-xs sm:text-sm font-bold text-[#1F1815]">
+                    <Tag className="w-4 h-4 text-[#EF6D55]" />
+                    {hasActivePromo
+                      ? `Promo ${studio.promoCode} applied (-$${quote.discount.toFixed(2)})`
+                      : 'Have a promo code or want 15% off?'}
+                  </span>
+                  {promoSectionOpen ? (
+                    <ChevronUp className="w-4 h-4 text-stone-500 shrink-0" />
+                  ) : (
+                    <ChevronDown className="w-4 h-4 text-stone-500 shrink-0" />
+                  )}
+                </button>
+
+                {promoSectionOpen && (
+                  <div className="mt-2.5 space-y-3 animate-fade-up">
+                    {!hasActivePromo && (
+                      <form
+                        onSubmit={handleUnlockPromoEmail}
+                        className="p-3.5 rounded-xl bg-[#FAFAF8] border border-stone-200 space-y-2.5"
+                      >
+                        <p className="text-xs font-semibold text-stone-900">
+                          Unlock 15% off this pack now
+                        </p>
+                        <div className="flex flex-col sm:flex-row gap-2">
+                          <div className="relative flex-1">
+                            <Mail className="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                            <input
+                              type="email"
+                              inputMode="email"
+                              autoCapitalize="none"
+                              autoCorrect="off"
+                              required
+                              value={leadEmail}
+                              onChange={(e) => setLeadEmail(e.target.value)}
+                              placeholder="Enter email for instant 15% off"
+                              aria-label="Email for 15% discount"
+                              className="w-full pl-9 pr-3 py-2.5 text-base sm:text-xs bg-white border border-stone-300 rounded-xl focus:outline-none focus:border-stone-900 min-h-[44px]"
+                            />
+                          </div>
+                          <button
+                            type="submit"
+                            disabled={isSendingLead}
+                            className="px-4 py-2.5 text-xs font-bold text-white bg-[#18181B] hover:bg-stone-800 disabled:opacity-60 rounded-xl transition-colors whitespace-nowrap min-h-[44px]"
+                          >
+                            {isSendingLead ? 'Applying...' : 'Get 15% off'}
+                          </button>
+                        </div>
+                        {leadError && <p className="text-xs text-red-600">{leadError}</p>}
+                      </form>
+                    )}
+
+                    <form onSubmit={handleApplyPromo} className="flex gap-2">
+                      <div className="relative flex-1">
+                        <Tag className="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                        <input
+                          type="text"
+                          autoCapitalize="characters"
+                          value={promoInput}
+                          onChange={(e) => setPromoInput(e.target.value)}
+                          placeholder="Promo code (e.g. SAVE15)"
+                          aria-label="Promo code"
+                          className="w-full pl-9 pr-3 py-2.5 text-base sm:text-sm border border-stone-300 rounded-xl focus:outline-none focus:border-stone-900 uppercase font-mono min-h-[44px]"
+                        />
+                      </div>
+                      <button
+                        type="submit"
+                        className="px-4 py-2.5 text-xs font-bold text-stone-800 bg-stone-100 hover:bg-stone-200 rounded-xl transition-colors whitespace-nowrap min-h-[44px]"
+                      >
+                        Apply
+                      </button>
+                    </form>
+                    {promoFeedback && (
+                      <p
+                        className={`text-xs font-medium ${
+                          hasActivePromo ? 'text-emerald-700' : 'text-stone-600'
+                        }`}
+                      >
+                        {promoFeedback}
+                      </p>
+                    )}
+                  </div>
+                )}
               </div>
+
+              {/* Order Total & Primary Checkout Button */}
+              <div className="pt-4 border-t border-stone-200 space-y-2 text-sm">
+                <div className="flex justify-between gap-2 text-stone-600">
+                  <span className="truncate">{quote.packSummary}</span>
+                  <span className="tabular-nums font-medium text-stone-900 shrink-0">
+                    ${quote.subtotal.toFixed(2)}
+                  </span>
+                </div>
+
+                {quote.discount > 0 && (
+                  <div className="flex justify-between text-emerald-700">
+                    <span>Promo ({studio.promoCode})</span>
+                    <span className="tabular-nums font-medium">-${quote.discount.toFixed(2)}</span>
+                  </div>
+                )}
+
+                {quote.digitalPack > 0 && (
+                  <div className="flex justify-between text-stone-700">
+                    <span>Digital iMessage / WhatsApp PNG Pack</span>
+                    <span className="tabular-nums font-medium text-stone-900">
+                      +${quote.digitalPack.toFixed(2)}
+                    </span>
+                  </div>
+                )}
+
+                <div className="flex justify-between text-stone-600">
+                  <span>U.S. tracked letter shipping</span>
+                  <span className="tabular-nums font-bold text-emerald-700">Free</span>
+                </div>
+
+                <div className="flex justify-between items-baseline pt-3 border-t border-stone-200">
+                  <span className="font-display text-base font-bold text-stone-900">Total</span>
+                  <span className="font-display text-2xl font-extrabold text-stone-900 tabular-nums">
+                    ${quote.total.toFixed(2)}
+                  </span>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                disabled={isGenerating}
+                onClick={handleContinueCheckout}
+                className="btn-paw-primary w-full py-4 px-5 font-display text-base sm:text-lg font-bold rounded-2xl disabled:opacity-60 inline-flex items-center justify-center gap-2 min-h-[54px]"
+              >
+                {needsPhotoFirst ? (
+                  <>
+                    <Upload className="w-4 h-4" />
+                    Upload Pet Photo to Continue
+                  </>
+                ) : (
+                  <>
+                    Approve Artwork &amp; Checkout · ${quote.total.toFixed(2)}
+                    <ArrowRight className="w-5 h-5" />
+                  </>
+                )}
+              </button>
+
+              <p className="text-xs text-stone-500 text-center">
+                Apple Pay, Google Pay &amp; major cards · 14-day happiness guarantee
+              </p>
+            </section>
+          </div>
+        </div>
+      </main>
+
+      {/* Mobile Sticky Thumb-Zone Checkout Bar (~68px, strictly under 15% mobile sticky cap since Header is non-sticky on Studio) */}
+      <div className="fixed bottom-0 inset-x-0 z-40 lg:hidden bg-[#FFFBF0]/95 backdrop-blur-md border-t-2 border-[#1F1815] px-3.5 pt-2.5 pb-safe shadow-[0_-6px_20px_rgba(31,24,21,0.12)]">
+        <div className="max-w-xl mx-auto flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-11 h-11 rounded-xl bg-white border-2 border-[#1F1815] p-1 shrink-0 flex items-center justify-center">
+              <img
+                src={activePreviewImage}
+                alt=""
+                referrerPolicy="no-referrer"
+                className="w-full h-full object-contain"
+              />
             </div>
+            <div className="min-w-0">
+              <p className="font-display text-sm font-bold text-[#1F1815] tabular-nums leading-tight">
+                ${quote.total.toFixed(2)}{' '}
+                <span className="text-[11px] font-sans font-bold text-emerald-700">· Free ship</span>
+              </p>
+              <p className="text-[11px] font-semibold text-[#4A403A] truncate">
+                {selectedStyle.name} · {studio.sheets} sh ({quote.stickerCount})
+              </p>
+            </div>
+          </div>
 
-            <button
-              type="button"
-              disabled={isGenerating}
-              onClick={handleContinueCheckout}
-              className="btn-paw-primary w-full py-4 px-5 font-display text-base sm:text-lg font-bold rounded-2xl disabled:opacity-60 inline-flex items-center justify-center gap-2 min-h-[52px]"
-            >
-              {!hasGeneratedArtwork && !studio.originalPhoto ? (
-                <>
-                  <Upload className="w-4 h-4" />
-                  Upload Pet Photo to Continue
-                </>
-              ) : (
-                <>
-                  Approve Artwork & Checkout · ${quote.total.toFixed(2)}
-                  <ArrowRight className="w-5 h-5" />
-                </>
-              )}
-            </button>
-
-            <p className="text-xs text-stone-500 text-center">
-              Apple Pay, Google Pay & major cards · 14-day happiness guarantee
-            </p>
-          </section>
+          <button
+            type="button"
+            disabled={isGenerating}
+            onClick={handleContinueCheckout}
+            className="btn-paw-primary px-4 py-2.5 rounded-xl font-display text-sm font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 min-h-[46px] disabled:opacity-60"
+          >
+            {isGenerating ? (
+              <>
+                <Loader2 className="w-4 h-4 animate-spin" />
+                Creating...
+              </>
+            ) : needsPhotoFirst ? (
+              <>
+                <Camera className="w-4 h-4" />
+                Upload Photo
+              </>
+            ) : (
+              <>
+                Checkout
+                <ArrowRight className="w-4 h-4" />
+              </>
+            )}
+          </button>
         </div>
       </div>
-    </main>
+    </>
   );
 };

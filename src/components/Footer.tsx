@@ -4,14 +4,23 @@ import type { PageRoute } from './Header';
 interface FooterProps {
   onNavigate: (page: PageRoute) => void;
   onOpenContact: () => void;
+  extraBottomSpace?: boolean;
 }
 
-export const Footer: React.FC<FooterProps> = ({ onNavigate, onOpenContact }) => {
+export const Footer: React.FC<FooterProps> = ({
+  onNavigate,
+  onOpenContact,
+  extraBottomSpace = false,
+}) => {
   return (
-    <footer className="bg-white border-t-2 border-[#1F1815] mt-auto">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-10 pb-10 border-b border-stone-200">
-          <div className="md:col-span-5 space-y-3">
+    <footer
+      className={`bg-white border-t-2 border-[#1F1815] mt-auto ${
+        extraBottomSpace ? 'pb-20 lg:pb-0' : ''
+      }`}
+    >
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-9 sm:py-12">
+        <div className="grid grid-cols-2 md:grid-cols-12 gap-7 sm:gap-10 pb-8 sm:pb-10 border-b border-stone-200">
+          <div className="col-span-2 md:col-span-5 space-y-2.5 sm:space-y-3">
             <button
               type="button"
               onClick={() => onNavigate('home')}
@@ -34,14 +43,14 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate, onOpenContact }) => 
             </p>
           </div>
 
-          <div className="md:col-span-2 space-y-2.5">
+          <div className="col-span-1 md:col-span-2 space-y-2">
             <h3 className="font-display text-sm font-bold text-[#1F1815]">Shop</h3>
-            <ul className="space-y-2 text-sm text-[#4A403A] font-medium">
+            <ul className="space-y-1 text-sm text-[#4A403A] font-medium">
               <li>
                 <button
                   type="button"
                   onClick={() => onNavigate('studio')}
-                  className="hover:text-[#EF6D55] transition-colors"
+                  className="hover:text-[#EF6D55] transition-colors py-1 min-h-[36px] inline-flex items-center"
                 >
                   Sticker Studio
                 </button>
@@ -50,7 +59,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate, onOpenContact }) => 
                 <button
                   type="button"
                   onClick={() => onNavigate('howItWorks')}
-                  className="hover:text-[#EF6D55] transition-colors"
+                  className="hover:text-[#EF6D55] transition-colors py-1 min-h-[36px] inline-flex items-center"
                 >
                   How it works
                 </button>
@@ -59,7 +68,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate, onOpenContact }) => 
                 <button
                   type="button"
                   onClick={() => onNavigate('gallery')}
-                  className="hover:text-[#EF6D55] transition-colors"
+                  className="hover:text-[#EF6D55] transition-colors py-1 min-h-[36px] inline-flex items-center"
                 >
                   Real pet gallery
                 </button>
@@ -67,23 +76,23 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate, onOpenContact }) => 
             </ul>
           </div>
 
-          <div className="md:col-span-3 space-y-2.5">
-            <h3 className="font-display text-sm font-bold text-[#1F1815]">Help & Policies</h3>
-            <ul className="space-y-2 text-sm text-[#4A403A] font-medium">
+          <div className="col-span-1 md:col-span-3 space-y-2">
+            <h3 className="font-display text-sm font-bold text-[#1F1815]">Help &amp; Policies</h3>
+            <ul className="space-y-1 text-sm text-[#4A403A] font-medium">
               <li>
                 <button
                   type="button"
                   onClick={() => onNavigate('support')}
-                  className="hover:text-[#EF6D55] transition-colors"
+                  className="hover:text-[#EF6D55] transition-colors py-1 min-h-[36px] inline-flex items-center"
                 >
-                  Support & FAQ
+                  Support &amp; FAQ
                 </button>
               </li>
               <li>
                 <button
                   type="button"
                   onClick={onOpenContact}
-                  className="hover:text-[#EF6D55] transition-colors"
+                  className="hover:text-[#EF6D55] transition-colors py-1 min-h-[36px] inline-flex items-center"
                 >
                   Contact us
                 </button>
@@ -92,32 +101,32 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate, onOpenContact }) => 
                 <button
                   type="button"
                   onClick={() => onNavigate('refund-shipping')}
-                  className="hover:text-[#EF6D55] transition-colors"
+                  className="hover:text-[#EF6D55] transition-colors py-1 min-h-[36px] inline-flex items-center"
                 >
-                  Refund & Shipping
+                  Refund &amp; Shipping
                 </button>
               </li>
               <li>
                 <button
                   type="button"
                   onClick={() => onNavigate('privacy-terms')}
-                  className="hover:text-[#EF6D55] transition-colors"
+                  className="hover:text-[#EF6D55] transition-colors py-1 min-h-[36px] inline-flex items-center"
                 >
-                  Privacy & Terms
+                  Privacy &amp; Terms
                 </button>
               </li>
             </ul>
           </div>
 
-          <div className="md:col-span-2 space-y-2.5">
+          <div className="col-span-2 md:col-span-2 space-y-2">
             <h3 className="font-display text-sm font-bold text-[#1F1815]">Community</h3>
-            <ul className="space-y-2 text-sm text-[#4A403A] font-medium">
+            <ul className="flex flex-wrap gap-x-5 gap-y-1 md:block md:space-y-1 text-sm text-[#4A403A] font-medium">
               <li>
                 <a
                   href="https://www.instagram.com/pawpeelstickers/"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="hover:text-[#EF6D55] transition-colors"
+                  className="hover:text-[#EF6D55] transition-colors py-1 min-h-[36px] inline-flex items-center"
                 >
                   Instagram
                 </a>
@@ -127,7 +136,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate, onOpenContact }) => 
                   href="https://www.tiktok.com/@pawpeel"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="hover:text-[#EF6D55] transition-colors"
+                  className="hover:text-[#EF6D55] transition-colors py-1 min-h-[36px] inline-flex items-center"
                 >
                   TikTok
                 </a>
@@ -135,7 +144,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate, onOpenContact }) => 
               <li>
                 <a
                   href="mailto:official@updates.pawpeel.com"
-                  className="hover:text-[#EF6D55] transition-colors"
+                  className="hover:text-[#EF6D55] transition-colors py-1 min-h-[36px] inline-flex items-center"
                 >
                   Email support
                 </a>
@@ -144,12 +153,12 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate, onOpenContact }) => 
           </div>
         </div>
 
-        <div className="pt-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#6A5D55] font-medium">
+        <div className="pt-5 sm:pt-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[#6A5D55] font-medium text-center sm:text-left">
           <p>© {new Date().getFullYear()} PawPeel Studio · Space Monkey Labs. Keep Pawsing.</p>
           <button
             type="button"
             onClick={() => onNavigate('admin')}
-            className="text-[#6A5D55] hover:text-[#1F1815] underline underline-offset-2 transition-colors"
+            className="text-[#6A5D55] hover:text-[#1F1815] underline underline-offset-2 transition-colors py-1 min-h-[36px]"
           >
             Fulfillment portal
           </button>

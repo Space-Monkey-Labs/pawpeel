@@ -8,13 +8,13 @@ interface StartProps {
 
 export const HowItWorksPage: React.FC<StartProps> = ({ onStartStudio }) => {
   return (
-    <main className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-14 lg:py-20">
-      <div className="max-w-2xl mb-14">
-        <p className="text-xs font-semibold tracking-wide text-[#E04F33] mb-2">Process</p>
-        <h1 className="font-display text-4xl sm:text-5xl font-extrabold tracking-tight text-stone-900">
+    <main className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-14 lg:py-20">
+      <div className="max-w-2xl mb-9 sm:mb-14">
+        <p className="text-xs font-semibold tracking-wide text-[#E04F33] mb-1.5 sm:mb-2">Process</p>
+        <h1 className="font-display text-3xl sm:text-5xl font-extrabold tracking-tight text-stone-900">
           From phone photo to waterproof sticker sheets in three steps.
         </h1>
-        <p className="text-base text-stone-600 mt-4 leading-relaxed">
+        <p className="text-sm sm:text-base text-stone-600 mt-3 sm:mt-4 leading-relaxed">
           No design skills or account required. You preview your pet’s exact custom illustration
           before spending a dollar.
         </p>
@@ -104,7 +104,7 @@ export const HowItWorksPage: React.FC<StartProps> = ({ onStartStudio }) => {
         <button
           type="button"
           onClick={() => onStartStudio()}
-          className="px-6 py-3 text-sm font-semibold text-white bg-[#E04F33] hover:bg-[#C84026] rounded-xl transition-colors inline-flex items-center gap-2"
+          className="w-full sm:w-auto px-6 py-3.5 text-sm font-semibold text-white bg-[#E04F33] hover:bg-[#C84026] rounded-xl transition-colors inline-flex items-center justify-center gap-2 min-h-[48px]"
         >
           Open Sticker Studio
           <ArrowRight className="w-4 h-4" />
@@ -125,16 +125,16 @@ export const GalleryPage: React.FC<StartProps> = ({ onStartStudio }) => {
   const styleFilters = ['all', ...Array.from(new Set(CUSTOMER_REVIEWS.map((r) => r.styleUsed)))];
 
   return (
-    <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 lg:py-20">
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-10">
+    <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-14 lg:py-20">
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-5 sm:gap-6 mb-7 sm:mb-10">
         <div className="max-w-xl">
-          <p className="text-xs font-semibold tracking-wide text-[#E04F33] mb-2">
+          <p className="text-xs font-semibold tracking-wide text-[#E04F33] mb-1.5 sm:mb-2">
             Community showcase
           </p>
-          <h1 className="font-display text-4xl sm:text-5xl font-extrabold tracking-tight text-stone-900">
+          <h1 className="font-display text-3xl sm:text-5xl font-extrabold tracking-tight text-stone-900">
             Real pets turned into vinyl stickers.
           </h1>
-          <p className="text-base text-stone-600 mt-3">
+          <p className="text-sm sm:text-base text-stone-600 mt-2.5 sm:mt-3">
             Explore styles printed by PawPeel pet parents across the United States.
           </p>
         </div>
@@ -142,14 +142,14 @@ export const GalleryPage: React.FC<StartProps> = ({ onStartStudio }) => {
         <div
           role="group"
           aria-label="Filter gallery by style"
-          className="flex flex-wrap items-center gap-1 p-1 bg-stone-100 rounded-lg self-start"
+          className="flex items-center gap-1 p-1 bg-stone-100 rounded-xl overflow-x-auto no-scrollbar max-w-full self-stretch md:self-start"
         >
           {styleFilters.map((label) => (
             <button
               key={label}
               type="button"
               onClick={() => setFilterStyle(label)}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors capitalize whitespace-nowrap ${
+              className={`px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors capitalize whitespace-nowrap shrink-0 min-h-[38px] ${
                 filterStyle === label
                   ? 'bg-white text-stone-900 shadow-xs'
                   : 'text-stone-600 hover:text-stone-900'
@@ -161,7 +161,7 @@ export const GalleryPage: React.FC<StartProps> = ({ onStartStudio }) => {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-16">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6 mb-12 sm:mb-16">
         {filteredReviews.map((item) => (
           <article
             key={item.id}
@@ -249,26 +249,26 @@ export const SupportPage: React.FC<SupportPageProps> = ({ onOpenContact }) => {
   const [openIdx, setOpenIdx] = useState<number>(0);
 
   return (
-    <main className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-14 lg:py-20">
-      <div className="mb-12">
-        <p className="text-xs font-semibold tracking-wide text-[#E04F33] mb-2">Support</p>
-        <h1 className="font-display text-4xl sm:text-5xl font-extrabold tracking-tight text-stone-900">
-          Questions & help center
+    <main className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-14 lg:py-20">
+      <div className="mb-8 sm:mb-12">
+        <p className="text-xs font-semibold tracking-wide text-[#E04F33] mb-1.5 sm:mb-2">Support</p>
+        <h1 className="font-display text-3xl sm:text-5xl font-extrabold tracking-tight text-stone-900">
+          Questions &amp; help center
         </h1>
-        <p className="text-base text-stone-600 mt-3 max-w-xl">
+        <p className="text-sm sm:text-base text-stone-600 mt-2.5 sm:mt-3 max-w-xl">
           Replies within 24 hours · 14-day refund guarantee · 7-day support.
         </p>
       </div>
 
-      <div className="divide-y divide-stone-200 border-y border-stone-200 mb-14">
+      <div className="divide-y divide-stone-200 border-y border-stone-200 mb-10 sm:mb-14">
         {FAQS.map((faq, idx) => {
           const isOpen = openIdx === idx;
           return (
-            <div key={faq.q} className="py-5">
+            <div key={faq.q} className="py-3.5 sm:py-5">
               <button
                 type="button"
                 onClick={() => setOpenIdx(isOpen ? -1 : idx)}
-                className="w-full flex items-center justify-between gap-4 text-left"
+                className="w-full flex items-center justify-between gap-4 text-left min-h-[48px]"
                 aria-expanded={isOpen}
               >
                 <span className="font-display text-base sm:text-lg font-bold text-stone-900">
@@ -281,7 +281,7 @@ export const SupportPage: React.FC<SupportPageProps> = ({ onOpenContact }) => {
                 )}
               </button>
               {isOpen && (
-                <p className="mt-3 text-sm text-stone-600 leading-relaxed max-w-2xl">{faq.a}</p>
+                <p className="mt-2.5 pb-1 text-sm text-stone-600 leading-relaxed max-w-2xl">{faq.a}</p>
               )}
             </div>
           );
