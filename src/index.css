@@ -152,12 +152,66 @@
   filter: drop-shadow(0 2px 3px rgba(31, 24, 21, 0.18));
 }
 
+.preview-sticker-scale {
+  transition: width 240ms cubic-bezier(0.16, 1, 0.3, 1), opacity 200ms ease;
+}
+
+/* Mockup realism without regeneration: warp + gloss the sticker overlay.
+   The gloss layer is an ellipse-clipped sheen over the sticker area; it does
+   not need the artwork's alpha silhouette, so it works for any preview. */
+.mockup-bottle-wrap,
+.mockup-laptop-wrap {
+  position: absolute;
+  transition: width 240ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.mockup-bottle-wrap {
+  /* Slight cylindrical wrap: edges recede, bottom contours with the bottle. */
+  transform: translate(-50%, -50%) perspective(520px) rotateY(-5deg) scaleX(0.95);
+  transform-origin: 50% 55%;
+}
+
+.mockup-laptop-wrap {
+  /* Match the lid's slight angle with a gentle perspective tilt. */
+  transform: translate(-50%, -50%) perspective(700px) rotate(-3deg) rotateX(4deg) rotateY(-5deg);
+  transform-origin: 50% 50%;
+}
+
 .sticker-applied-bottle {
-  filter: drop-shadow(0 4px 7px rgba(31, 24, 21, 0.28)) contrast(1.02) saturate(0.98);
+  filter: drop-shadow(0 5px 8px rgba(31, 24, 21, 0.30)) contrast(1.03) saturate(0.97) brightness(0.99);
+  border-radius: 46% 46% 48% 48% / 7% 7% 9% 9%;
 }
 
 .sticker-applied-laptop {
-  filter: drop-shadow(0 3px 6px rgba(31, 24, 21, 0.24));
+  filter: drop-shadow(0 4px 7px rgba(31, 24, 21, 0.26)) contrast(1.02) saturate(0.98);
+}
+
+.mockup-gloss {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: 50%;
+  mix-blend-mode: overlay;
+}
+
+.mockup-gloss-bottle {
+  background: linear-gradient(
+    100deg,
+    rgba(0, 0, 0, 0.16) 0%,
+    rgba(255, 255, 255, 0) 26%,
+    rgba(255, 255, 255, 0.34) 44%,
+    rgba(255, 255, 255, 0) 60%,
+    rgba(0, 0, 0, 0.20) 100%
+  );
+}
+
+.mockup-gloss-laptop {
+  background: linear-gradient(
+    115deg,
+    rgba(255, 255, 255, 0.30) 0%,
+    rgba(255, 255, 255, 0) 42%,
+    rgba(0, 0, 0, 0.10) 100%
+  );
 }
 
 @keyframes fadeSlideUp {
@@ -182,7 +236,10 @@
   .animate-fade-up,
   .sticker-card-interactive,
   .btn-paw-primary,
-  .btn-paw-dark {
+  .btn-paw-dark,
+  .preview-sticker-scale,
+  .mockup-bottle-wrap,
+  .mockup-laptop-wrap {
     animation: none;
     transition: none;
   }

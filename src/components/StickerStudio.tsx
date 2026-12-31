@@ -411,7 +411,10 @@ export const StickerStudio: React.FC<StickerStudioProps> = ({
     onProceedToCheckout();
   };
 
-  // Relative visual scaling on mockups for 2", 3", 4"
+  // Relative visual scaling for 2-inch, 3-inch, 4-inch stickers.
+  // Preview tab scales proportionally too (capped by max-h-full on the img).
+  const previewStickerWidth =
+    studio.sizeId === 'small' ? 'w-[52%]' : studio.sizeId === 'medium' ? 'w-[68%]' : 'w-[84%]';
   const bottleStickerWidth =
     studio.sizeId === 'small' ? 'w-[22%]' : studio.sizeId === 'medium' ? 'w-[30%]' : 'w-[37%]';
   const laptopStickerWidth =
@@ -524,7 +527,7 @@ export const StickerStudio: React.FC<StickerStudioProps> = ({
               >
                 {(
                   [
-                    { id: 'sticker', label: 'Die-cut' },
+                    { id: 'sticker', label: 'Preview' },
                     { id: 'sheet', label: 'Sheet' },
                     { id: 'bottle', label: 'Bottle' },
                     { id: 'laptop', label: 'Laptop' },
@@ -618,9 +621,9 @@ export const StickerStudio: React.FC<StickerStudioProps> = ({
                       <img
                         data-testid="sticker-preview-image"
                         src={activePreviewImage}
-                        alt={`${selectedStyle.name} die-cut vinyl pet sticker preview`}
+                        alt={`${selectedStyle.name} vinyl pet sticker preview`}
                         referrerPolicy="no-referrer"
-                        className="max-w-full max-h-full object-contain sticker-drop transition-opacity duration-200"
+                        className={`max-w-full max-h-full object-contain sticker-drop preview-sticker-scale ${previewStickerWidth}`}
                       />
                     </div>
                   )}
@@ -631,7 +634,7 @@ export const StickerStudio: React.FC<StickerStudioProps> = ({
                     <div className="flex items-center justify-between text-[9px] sm:text-[10px] font-medium text-stone-400 pb-1.5 sm:pb-2 border-b border-stone-100">
                       <span>PawPeel Vinyl Sheet</span>
                       <span className="tabular-nums">
-                        {quote.size.stickersPerSheet} × {quote.size.size}
+                        {quote.size.stickersPerSheet} × {quote.size.name} per sheet
                       </span>
                     </div>
                     <div
@@ -669,12 +672,18 @@ export const StickerStudio: React.FC<StickerStudioProps> = ({
                     referrerPolicy="no-referrer"
                     className="w-full h-full object-cover"
                   />
-                  <img
-                    src={activePreviewImage}
-                    alt={`${selectedStyle.name} sticker applied to water bottle`}
-                    referrerPolicy="no-referrer"
-                    className={`absolute left-1/2 top-[56%] -translate-x-1/2 -translate-y-1/2 object-contain sticker-applied-bottle transition-all duration-200 ${bottleStickerWidth}`}
-                  />
+                  <div
+                    className={`mockup-bottle-wrap absolute left-1/2 top-[56%] ${bottleStickerWidth}`}
+                    aria-hidden="false"
+                  >
+                    <img
+                      src={activePreviewImage}
+                      alt={`${selectedStyle.name} sticker applied to water bottle`}
+                      referrerPolicy="no-referrer"
+                      className="block w-full max-h-full object-contain sticker-applied-bottle"
+                    />
+                    <span className="mockup-gloss mockup-gloss-bottle" aria-hidden="true" />
+                  </div>
                 </div>
               )}
 
@@ -686,12 +695,15 @@ export const StickerStudio: React.FC<StickerStudioProps> = ({
                     referrerPolicy="no-referrer"
                     className="w-full h-full object-cover"
                   />
-                  <img
-                    src={activePreviewImage}
-                    alt={`${selectedStyle.name} sticker applied to laptop`}
-                    referrerPolicy="no-referrer"
-                    className={`absolute left-[53%] top-[52%] -translate-x-1/2 -translate-y-1/2 -rotate-3 object-contain sticker-applied-laptop transition-all duration-200 ${laptopStickerWidth}`}
-                  />
+                  <div className={`mockup-laptop-wrap absolute left-[53%] top-[52%] ${laptopStickerWidth}`}>
+                    <img
+                      src={activePreviewImage}
+                      alt={`${selectedStyle.name} sticker applied to laptop`}
+                      referrerPolicy="no-referrer"
+                      className="block w-full max-h-full object-contain sticker-applied-laptop"
+                    />
+                    <span className="mockup-gloss mockup-gloss-laptop" aria-hidden="true" />
+                  </div>
                 </div>
               )}
                 </>
@@ -705,7 +717,7 @@ export const StickerStudio: React.FC<StickerStudioProps> = ({
                     Illustrating your {studio.petType} in {selectedStyle.name}
                   </p>
                   <p className="text-xs sm:text-sm text-stone-600 mt-1">
-                    {progress.message || 'Crafting custom die-cut artwork...'}
+                    {progress.message || 'Crafting custom sticker artwork...'}
                   </p>
                   <div className="w-full max-w-xs h-2 bg-stone-200 rounded-full overflow-hidden mt-4">
                     <div
@@ -737,7 +749,7 @@ export const StickerStudio: React.FC<StickerStudioProps> = ({
                     : `Example ${selectedStyle.name} preview`}
               </span>
               <span className="tabular-nums font-medium text-stone-600">
-                {quote.stickerCount} stickers · {quote.size.size}
+                {quote.stickerCount} stickers · {quote.size.name}
               </span>
             </div>
 
@@ -978,14 +990,14 @@ export const StickerStudio: React.FC<StickerStudioProps> = ({
                         }`}
                       >
                         <span className="font-display text-lg sm:text-xl font-bold block tabular-nums">
-                          {size.size}
+                          {size.name}
                         </span>
                         <span
                           className={`text-[11px] sm:text-xs font-semibold block mt-0.5 tabular-nums ${
                             active ? 'text-[#FFC83D]' : 'text-[#6A5D55]'
                           }`}
                         >
-                          {size.stickersPerSheet} / sheet
+                          {size.stickersPerSheet} stickers per sheet
                         </span>
                       </button>
                     );
@@ -1050,7 +1062,7 @@ export const StickerStudio: React.FC<StickerStudioProps> = ({
                             ${(bundle.cents / 100).toFixed(2)}
                           </span>
                           <span className="text-[11px] sm:text-xs font-semibold text-[#4A403A]">
-                            ${perSheet}/sh
+                            ${perSheet} per sheet
                           </span>
                         </div>
                       </button>
@@ -1072,10 +1084,12 @@ export const StickerStudio: React.FC<StickerStudioProps> = ({
                     <span className="text-xs leading-snug">
                       <strong className="text-[#1F1815] block">
                         Mix sizes at no extra cost ·{' '}
-                        {quote.isMixedSizes ? quote.packSummary : 'split 3" & 2" sheets'}
+                        {quote.isMixedSizes
+                          ? quote.packSummary
+                          : '1 sheet of 3-inch + 1 sheet of 2-inch'}
                       </strong>
                       <span className="text-[#6A5D55]">
-                        Big stickers for bottles &amp; laptops plus 20/sheet minis for phones &amp; friends.
+                        Big stickers for bottles &amp; laptops plus 20-per-sheet minis for phones &amp; friends.
                       </span>
                     </span>
                   </label>
@@ -1271,7 +1285,7 @@ export const StickerStudio: React.FC<StickerStudioProps> = ({
                 <span className="text-[11px] font-sans font-bold text-emerald-700">· Free ship</span>
               </p>
               <p className="text-[11px] font-semibold text-[#4A403A] truncate">
-                {selectedStyle.name} · {studio.sheets} sh ({quote.stickerCount})
+                {selectedStyle.name} · {studio.sheets} sheet{studio.sheets > 1 ? 's' : ''} ({quote.stickerCount} stickers)
               </p>
             </div>
           </div>

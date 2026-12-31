@@ -42,3 +42,16 @@ test('buildOrderItems splits 4-sheet mixed orders cleanly and validates promo co
   assert.equal(getPromoDiscountRate('save15'), 0.15);
   assert.equal(getPromoDiscountRate('INVALID'), 0);
 });
+
+test('packSummary spells out sheets and inches (no quote-mark sizes)', () => {
+  assert.equal(quoteSheets('small', 1).packSummary, '1 sheet · 20 × 2-inch stickers');
+  assert.equal(
+    quoteSheets('medium', 2, '', false, true).packSummary,
+    '1 sheet of 3-inch (9 stickers) + 1 sheet of 2-inch (20 stickers) · 29 stickers'
+  );
+  assert.equal(
+    quoteSheets('medium', 4, '', false, true).packSummary,
+    '2 sheets of 3-inch (18 stickers) + 2 sheets of 2-inch (40 stickers) · 58 stickers'
+  );
+  assert.ok(!quoteSheets('large', 4).packSummary.includes('"'));
+});

@@ -330,7 +330,7 @@ const CheckoutFormInner: React.FC<CheckoutFormInnerProps> = ({
                     : 'border-stone-200 bg-[#FAFAF8] text-stone-700 hover:border-stone-400'
                 }`}
               >
-                {s.size} ({s.stickersPerSheet}/sh)
+                {s.name} ({s.stickersPerSheet} per sheet)
               </button>
             ))}
           </div>

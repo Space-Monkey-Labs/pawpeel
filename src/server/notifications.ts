@@ -49,7 +49,7 @@ export function describeOrderItem(item: {
   const qty = Number(item.quantity || 1);
   if (sizeObj) {
     const totalStickers = item.stickerCount || sizeObj.stickersPerSheet * qty;
-    return `${qty} sheet${qty === 1 ? '' : 's'} of ${sizeObj.size} stickers (${totalStickers} stickers)`;
+    return `${qty} sheet${qty === 1 ? '' : 's'} of ${sizeObj.name} stickers (${totalStickers} stickers)`;
   }
   return `${qty}× ${item.size || 'custom'} vinyl sheet`;
 }
@@ -256,7 +256,7 @@ export async function sendOrderShippedEmail(order: PersistedOrderRecord): Promis
       <div style="padding: 28px; border: 4px solid #3E2A1B; border-top: none; border-radius: 0 0 20px 20px; background-color: #ffffff;">
         <h2 style="font-size: 22px; font-weight: 900; margin-top: 0; color: #EF6D55; border-bottom: 3px solid #3E2A1B; padding-bottom: 10px;">Your Stickers Have Shipped!</h2>
         <p style="font-size: 16px; font-weight: bold;">Hi ${escapeHtml(firstName)},</p>
-        <p style="font-size: 15px; color: #4b5563;">Great news — your custom pet stickers have been printed, die-cut, packed up, and mailed.</p>
+        <p style="font-size: 15px; color: #4b5563;">Great news — your custom pet sticker sheets have been printed, packed up, and mailed.</p>
         <div style="background-color: #FFFBE6; padding: 18px; border: 2px solid #1F1815; border-radius: 12px; margin: 20px 0;">
           <p style="margin-top: 0; font-weight: 900; color: #EF6D55;">Order ${escapeHtml(order.orderId)}</p>
           <ul style="margin-bottom: 0; padding-left: 20px; font-weight: bold; line-height: 1.6;">

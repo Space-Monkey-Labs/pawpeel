@@ -656,7 +656,7 @@ export function createApiApp(): express.Express {
     const heartbeats: Array<{ step: string; message: string; progress: number }> = [
       { step: 'analyzing', message: 'Capturing fur markings & expression...', progress: 38 },
       { step: 'generating', message: `Illustrating your ${styleLabel} sticker...`, progress: 56 },
-      { step: 'outlining', message: 'Drawing bold lines & white die-cut border...', progress: 72 },
+      { step: 'outlining', message: 'Drawing bold lines & white sticker border...', progress: 72 },
       { step: 'processing', message: 'Refining transparent vinyl cutout...', progress: 84 },
     ];
     let hbIdx = 0;
@@ -690,7 +690,7 @@ export function createApiApp(): express.Express {
 
       sendEvent({
         step: 'complete',
-        message: 'Your die-cut sticker is ready!',
+        message: 'Your sticker preview is ready!',
         progress: 100,
         image: dataUri,
         ...(firebaseUrl ? { image_url: firebaseUrl } : {}),
