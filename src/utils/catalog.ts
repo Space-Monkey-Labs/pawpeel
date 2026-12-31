@@ -90,7 +90,7 @@ export const BUNDLES: SheetBundle[] = [
     name: 'Pet Lover',
     cents: 2499,
     callout: 'Most popular',
-    savingsLabel: 'Save $8.99 · Mix 3" & 2" sizes',
+    savingsLabel: 'Save $8.99 · Mix 3-inch & 2-inch sheets',
     supportsMixSizes: true,
   },
   {
@@ -282,7 +282,7 @@ export function buildOrderItems(
         { size: miniSize.id, quantity: half },
       ],
       stickerCount,
-      packSummary: `${half}× ${primarySize.size} + ${half}× ${miniSize.size} (${stickerCount} stickers)`,
+      packSummary: `${half} sheet${half === 1 ? '' : 's'} of ${primarySize.name} (${half * primarySize.stickersPerSheet} stickers) + ${half} sheet${half === 1 ? '' : 's'} of ${miniSize.name} (${half * miniSize.stickersPerSheet} stickers) · ${stickerCount} stickers`,
     };
   }
 
@@ -291,7 +291,7 @@ export function buildOrderItems(
     isMixedSizes: false,
     items: [{ size: size.id, quantity: sheets }],
     stickerCount,
-    packSummary: `${sheets} sheet${sheets > 1 ? 's' : ''} · ${stickerCount} × ${size.size} stickers`,
+    packSummary: `${sheets} sheet${sheets > 1 ? 's' : ''} · ${stickerCount} × ${size.name} stickers`,
   };
 }
 

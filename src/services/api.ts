@@ -167,7 +167,7 @@ export async function processImageWithProgress(
 
   onProgress?.({
     step: 'generating',
-    message: 'Illustrating your custom die-cut vinyl sticker...',
+    message: 'Illustrating your custom vinyl sticker...',
     progress: 32,
   });
 
@@ -258,7 +258,7 @@ export async function processImageWithProgress(
     }
     onProgress?.({
       step: 'complete',
-      message: 'Your die-cut sticker is ready!',
+      message: 'Your sticker preview is ready!',
       progress: 100,
     });
     return {

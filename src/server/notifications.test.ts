@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { maskEmail, sendOrderShippedEmail } from './notifications.ts';
+import { describeOrderItem, maskEmail, sendOrderShippedEmail } from './notifications.ts';
 import type { PersistedOrderRecord } from './firebaseService.ts';
 
 test('maskEmail hides the local part for Telegram alerts', () => {
@@ -48,4 +48,9 @@ test('sendOrderShippedEmail includes clickable trackingUrl and reply-to', async 
     globalThis.fetch = originalFetch;
     delete process.env.RESEND_API_KEY;
   }
+});
+
+test('describeOrderItem spells out sheets and inches for emails', () => {
+  assert.equal(describeOrderItem({ size: 'medium', quantity: 1 }), '1 sheet of 3-inch stickers (9 stickers)');
+  assert.equal(describeOrderItem({ size: 'small', quantity: 2 }), '2 sheets of 2-inch stickers (40 stickers)');
 });
