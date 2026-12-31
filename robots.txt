@@ -1,6 +1,39 @@
-# Allow all web crawlers
+# PawPeel — Allow search engines and AI answer engines
 User-agent: *
 Allow: /
+Disallow: /admin
+Disallow: /checkout
+Disallow: /api/
 
-# Sitemaps
+User-agent: GPTBot
+Allow: /
+Disallow: /admin
+Disallow: /checkout
+Disallow: /api/
+
+User-agent: OAI-SearchBot
+Allow: /
+Disallow: /admin
+Disallow: /checkout
+Disallow: /api/
+
+User-agent: ClaudeBot
+Allow: /
+Disallow: /admin
+Disallow: /checkout
+Disallow: /api/
+
+User-agent: PerplexityBot
+Allow: /
+Disallow: /admin
+Disallow: /checkout
+Disallow: /api/
+
+User-agent: Google-Extended
+Allow: /
+Disallow: /admin
+Disallow: /checkout
+Disallow: /api/
+
+# Sitemaps & AI Summary
 Sitemap: https://pawpeel.com/sitemap.xml
