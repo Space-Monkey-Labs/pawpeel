@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Header, type PageRoute } from './components/Header';
 import { Footer } from './components/Footer';
 import { LandingPage } from './components/LandingPage';
+import { MarketingLandingPage } from './components/MarketingLandingPage';
 import { StickerStudio, type StudioState } from './components/StickerStudio';
 import { CheckoutFlow } from './components/CheckoutFlow';
 import {
@@ -14,45 +15,22 @@ import {
 import { ContactModal } from './components/ContactModal';
 import { AdminDashboard } from './components/AdminDashboard';
 import { initUrlTracking, trackPhotoUploaded } from './utils/tracking';
-import { STICKER_STYLES, type PetType } from './utils/catalog';
+import { STICKER_STYLES, type PetType, type SheetCount } from './utils/catalog';
+import {
+  CORE_SEO_PAGES,
+  getCanonicalPathForCorePage,
+  resolvePathOrHash,
+  type ResolvedRoute,
+} from './utils/seoPages';
 
-const HASH_TO_PAGE: Record<string, PageRoute> = {
-  '#': 'home',
-  '': 'home',
-  '#create': 'studio',
-  '#studio': 'studio',
-  '#checkout': 'checkout',
-  '#how-it-works': 'howItWorks',
-  '#gallery': 'gallery',
-  '#support': 'support',
-  '#refund-shipping': 'refund-shipping',
-  '#privacy-terms': 'privacy-terms',
-  '#admin': 'admin',
-};
+const VALID_STYLE_IDS = new Set(STICKER_STYLES.map((s) => s.id));
 
-const PAGE_TO_HASH: Record<PageRoute, string> = {
-  home: '',
-  studio: '#create',
-  checkout: '#checkout',
-  howItWorks: '#how-it-works',
-  gallery: '#gallery',
-  support: '#support',
-  'refund-shipping': '#refund-shipping',
-  'privacy-terms': '#privacy-terms',
-  admin: '#admin',
-};
-
-const PAGE_TITLES: Record<PageRoute, string> = {
-  home: 'PawPeel — Custom Pet Vinyl Stickers from Your Photos',
-  studio: 'Sticker Studio — PawPeel Custom Pet Stickers',
-  checkout: 'Express Checkout — PawPeel',
-  howItWorks: 'How It Works & Pricing — PawPeel',
-  gallery: 'Real Pet Sticker Gallery — PawPeel',
-  support: 'Support & FAQ — PawPeel',
-  'refund-shipping': 'Shipping & 14-Day Refund Policy — PawPeel',
-  'privacy-terms': 'Privacy & Terms — PawPeel',
-  admin: 'Order Fulfillment — PawPeel',
-};
+function getInitialRoute(): ResolvedRoute {
+  if (typeof window === 'undefined') {
+    return { kind: 'core', page: 'home' };
+  }
+  return resolvePathOrHash(window.location.pathname, window.location.hash);
+}
 
 const INITIAL_STUDIO: StudioState = {
   originalPhoto: null,
@@ -67,16 +45,35 @@ const INITIAL_STUDIO: StudioState = {
   promoCode: '',
 };
 
-export default function App() {
-  const [currentPage, setCurrentPage] = useState<PageRoute>(() => {
-    if (typeof window === 'undefined') return 'home';
-    return HASH_TO_PAGE[window.location.hash] || 'home';
-  });
+function getInitialStudio(initialRoute: ResolvedRoute): StudioState {
+  const base: StudioState = { ...INITIAL_STUDIO };
+  if (initialRoute.kind === 'marketing') {
+    base.petType = initialRoute.config.defaultPetType;
+    base.selectedStyleId = initialRoute.config.defaultStyleId;
+    base.sheets = initialRoute.config.defaultSheets;
+  }
+  if (typeof window !== 'undefined') {
+    const params = new URLSearchParams(window.location.search);
+    const paramStyle = (params.get('style') || '').trim().toLowerCase();
+    if (paramStyle && VALID_STYLE_IDS.has(paramStyle)) {
+      base.selectedStyleId = paramStyle;
+    }
+    const paramPet = (params.get('pet') || '').trim().toLowerCase();
+    if (paramPet === 'cat' || paramPet === 'dog') {
+      base.petType = paramPet;
+    }
+  }
+  return base;
+}
 
-  const [studio, setStudio] = useState<StudioState>(INITIAL_STUDIO);
+export default function App() {
+  const [route, setRoute] = useState<ResolvedRoute>(() => getInitialRoute());
+  const [studio, setStudio] = useState<StudioState>(() => getInitialStudio(getInitialRoute()));
   const [autoGenerateOnStudio, setAutoGenerateOnStudio] = useState(false);
   const [promoBanner, setPromoBanner] = useState<string | null>(null);
   const [showContactModal, setShowContactModal] = useState(false);
+
+  const currentCorePage: PageRoute = route.kind === 'core' ? route.page : 'home';
 
   // Initialize URL UTM / referral / auto-promo tracking once on boot
   useEffect(() => {
@@ -87,31 +84,67 @@ export default function App() {
     }
   }, []);
 
-  // Sync browser hash navigation & document title
+  // Sync browser document title & meta description on SPA navigation
   useEffect(() => {
-    document.title = PAGE_TITLES[currentPage] || PAGE_TITLES.home;
-  }, [currentPage]);
+    const meta =
+      route.kind === 'marketing'
+        ? { title: route.config.title, description: route.config.description }
+        : CORE_SEO_PAGES[route.page] || CORE_SEO_PAGES.home;
 
+    document.title = meta.title;
+    const descEl = document.querySelector('meta[name="description"]');
+    if (descEl) {
+      descEl.setAttribute('content', meta.description);
+    }
+  }, [route]);
+
+  // Listen to both browser back/forward (popstate) and legacy #hash navigation
   useEffect(() => {
-    const onHashChange = () => {
-      const next = HASH_TO_PAGE[window.location.hash] || 'home';
-      setCurrentPage(next);
+    const syncFromLocation = () => {
+      const next = resolvePathOrHash(window.location.pathname, window.location.hash);
+      setRoute(next);
       window.scrollTo({ top: 0 });
     };
-    window.addEventListener('hashchange', onHashChange);
-    return () => window.removeEventListener('hashchange', onHashChange);
+    window.addEventListener('popstate', syncFromLocation);
+    window.addEventListener('hashchange', syncFromLocation);
+    return () => {
+      window.removeEventListener('popstate', syncFromLocation);
+      window.removeEventListener('hashchange', syncFromLocation);
+    };
   }, []);
 
   const navigate = (page: PageRoute) => {
-    setCurrentPage(page);
-    const targetHash = PAGE_TO_HASH[page];
-    if (window.location.hash !== targetHash) {
-      window.history.pushState(null, '', targetHash || window.location.pathname);
+    const nextPath = getCanonicalPathForCorePage(page);
+    setRoute({ kind: 'core', page });
+    if (window.location.pathname !== nextPath || window.location.hash) {
+      window.history.pushState(null, '', nextPath);
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleStartWithPhoto = (photoDataUrl: string, petType: PetType, styleId = 'tactical') => {
+  const navigateToPath = (path: string) => {
+    const resolved = resolvePathOrHash(path, '');
+    setRoute(resolved);
+    if (resolved.kind === 'marketing') {
+      setStudio((prev) => ({
+        ...prev,
+        petType: prev.originalPhoto ? prev.petType : resolved.config.defaultPetType,
+        selectedStyleId: resolved.config.defaultStyleId,
+        sheets: resolved.config.defaultSheets,
+      }));
+    }
+    if (window.location.pathname !== path || window.location.hash) {
+      window.history.pushState(null, '', path);
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleStartWithPhoto = (
+    photoDataUrl: string,
+    petType: PetType,
+    styleId = 'tactical',
+    sheets?: SheetCount
+  ) => {
     trackPhotoUploaded(petType);
     setStudio((prev) => ({
       ...prev,
@@ -119,6 +152,7 @@ export default function App() {
       isSampleMode: false,
       petType,
       selectedStyleId: styleId,
+      ...(sheets ? { sheets } : {}),
       generatedByStyle: {},
     }));
     setAutoGenerateOnStudio(true);
@@ -129,6 +163,16 @@ export default function App() {
     setStudio((prev) => ({
       ...prev,
       selectedStyleId: styleId,
+    }));
+    navigate('studio');
+  };
+
+  const handleOpenStudioPreset = (petType: PetType, styleId: string, sheets: SheetCount) => {
+    setStudio((prev) => ({
+      ...prev,
+      petType,
+      selectedStyleId: styleId,
+      sheets,
     }));
     navigate('studio');
   };
@@ -163,7 +207,7 @@ export default function App() {
   return (
     <div className="min-h-screen flex flex-col bg-[#FFFBF0] paw-dot-bg text-[#1F1815]">
       <Header
-        currentPage={currentPage}
+        currentPage={currentCorePage}
         onNavigate={navigate}
         onStartStudio={() => navigate('studio')}
         promoBanner={promoBanner}
@@ -171,7 +215,16 @@ export default function App() {
       />
 
       <div className="flex-1">
-        {currentPage === 'home' && (
+        {route.kind === 'marketing' && (
+          <MarketingLandingPage
+            config={route.config}
+            onStartWithPhoto={handleStartWithPhoto}
+            onOpenStudioPreset={handleOpenStudioPreset}
+            onNavigatePath={navigateToPath}
+          />
+        )}
+
+        {route.kind === 'core' && route.page === 'home' && (
           <LandingPage
             onStartWithPhoto={handleStartWithPhoto}
             onStartWithStyle={handleStartWithStyle}
@@ -180,7 +233,7 @@ export default function App() {
           />
         )}
 
-        {currentPage === 'studio' && (
+        {route.kind === 'core' && route.page === 'studio' && (
           <StickerStudio
             studio={studio}
             setStudio={setStudio}
@@ -190,7 +243,7 @@ export default function App() {
           />
         )}
 
-        {currentPage === 'checkout' && (
+        {route.kind === 'core' && route.page === 'checkout' && (
           <CheckoutFlow
             studio={studio}
             setStudio={setStudio}
@@ -199,29 +252,32 @@ export default function App() {
           />
         )}
 
-        {currentPage === 'howItWorks' && (
+        {route.kind === 'core' && route.page === 'howItWorks' && (
           <HowItWorksPage onStartStudio={(styleId) => handleStartWithStyle(styleId || 'tactical')} />
         )}
 
-        {currentPage === 'gallery' && (
+        {route.kind === 'core' && route.page === 'gallery' && (
           <GalleryPage onStartStudio={(styleId) => handleStartWithStyle(styleId || 'tactical')} />
         )}
 
-        {currentPage === 'support' && (
+        {route.kind === 'core' && route.page === 'support' && (
           <SupportPage onOpenContact={() => setShowContactModal(true)} />
         )}
 
-        {currentPage === 'refund-shipping' && <RefundShippingPage />}
+        {route.kind === 'core' && route.page === 'refund-shipping' && <RefundShippingPage />}
 
-        {currentPage === 'privacy-terms' && <PrivacyTermsPage />}
+        {route.kind === 'core' && route.page === 'privacy-terms' && <PrivacyTermsPage />}
 
-        {currentPage === 'admin' && <AdminDashboard onBack={() => navigate('home')} />}
+        {route.kind === 'core' && route.page === 'admin' && (
+          <AdminDashboard onBack={() => navigate('home')} />
+        )}
       </div>
 
       <Footer
         onNavigate={navigate}
+        onNavigatePath={navigateToPath}
         onOpenContact={() => setShowContactModal(true)}
-        extraBottomSpace={currentPage === 'studio'}
+        extraBottomSpace={route.kind === 'core' && route.page === 'studio'}
       />
 
       {showContactModal && <ContactModal onClose={() => setShowContactModal(false)} />}

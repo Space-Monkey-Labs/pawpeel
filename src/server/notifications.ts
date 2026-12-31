@@ -224,3 +224,63 @@ export async function sendOrderShippedEmail(order: PersistedOrderRecord): Promis
     html,
   });
 }
+
+export async function sendPreviewRecoveryEmail(params: {
+  email: string;
+  petType: 'dog' | 'cat';
+  styleId: string;
+  promoCode: string;
+  artworkUrl?: string | null;
+}): Promise<boolean> {
+  if (!isResendConfigured() || !params.email) return false;
+
+  const safePromo = escapeHtml(params.promoCode || 'SAVE15');
+  const safeStyle = escapeHtml(params.styleId || 'tactical');
+  const safePet = params.petType === 'cat' ? 'cat' : 'dog';
+  const returnUrl = `https://pawpeel.com/create?promo=${encodeURIComponent(params.promoCode || 'SAVE15')}&style=${encodeURIComponent(params.styleId || 'tactical')}&pet=${encodeURIComponent(safePet)}`;
+
+  const previewHtml = params.artworkUrl
+    ? `
+      <div style="text-align: center; margin: 22px 0; padding: 18px; background-color: #FFFBE6; border: 2px solid #1F1815; border-radius: 16px;">
+        <img src="${escapeHtml(params.artworkUrl)}" alt="Your custom PawPeel ${safeStyle} sticker preview" style="max-width: 220px; max-height: 220px; display: inline-block;" />
+        <p style="margin: 10px 0 0; font-size: 13px; font-weight: bold; color: #4A403A;">Your custom ${safeStyle} ${safePet} sticker preview</p>
+      </div>
+    `
+    : '';
+
+  const html = `
+    <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; background-color: #FFFBE6; color: #121212;">
+      <div style="background-color: #EF6D55; padding: 24px; text-align: center; border: 4px solid #3E2A1B; border-radius: 20px 20px 0 0;">
+        <h1 style="color: #ffffff; margin: 0; font-size: 30px; font-weight: 900;">PawPeel</h1>
+      </div>
+      <div style="padding: 28px; border: 4px solid #3E2A1B; border-top: none; border-radius: 0 0 20px 20px; background-color: #ffffff;">
+        <h2 style="font-size: 22px; font-weight: 900; margin-top: 0; color: #1F1815;">Your 15% Off Code Is Unlocked!</h2>
+        <p style="font-size: 15px; color: #4b5563; line-height: 1.6;">
+          Here is your personal 15% discount for waterproof 3-mil vinyl sticker sheets printed in the U.S. with free shipping:
+        </p>
+        <div style="background-color: #FFC83D; border: 3px solid #1F1815; border-radius: 14px; padding: 16px; text-align: center; margin: 18px 0;">
+          <p style="margin: 0; font-size: 12px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase; color: #1F1815;">Use Code at Checkout</p>
+          <p style="margin: 6px 0 0; font-size: 26px; font-weight: 900; font-family: monospace; color: #1F1815;">${safePromo}</p>
+        </div>
+        ${previewHtml}
+        <div style="text-align: center; margin: 24px 0 8px;">
+          <a href="${escapeHtml(returnUrl)}" style="display: inline-block; background-color: #EF6D55; color: #ffffff; text-decoration: none; font-weight: 900; font-size: 16px; padding: 14px 28px; border: 3px solid #1F1815; border-radius: 14px;">
+            Finish Your Sticker Sheets &rarr;
+          </a>
+        </div>
+        <p style="margin-top: 18px; font-size: 13px; color: #64748b; text-align: center;">
+          Waterproof &amp; dishwasher-safe · Free U.S. shipping · 14-day happiness guarantee
+        </p>
+      </div>
+    </div>
+  `;
+
+  return sendResendEmail({
+    to: params.email,
+    subject: params.artworkUrl
+      ? `Your custom PawPeel sticker preview + 15% off (${params.promoCode || 'SAVE15'})`
+      : `Your 15% off PawPeel sticker code (${params.promoCode || 'SAVE15'})`,
+    html,
+  });
+}
+

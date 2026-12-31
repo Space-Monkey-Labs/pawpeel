@@ -480,6 +480,22 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBack }) => {
                 <strong className="text-stone-900">Gemini:</strong>{' '}
                 {health.geminiConfigured ? 'Ready' : 'Check secret'}
               </span>
+              <span>
+                <strong className="text-stone-900">Meta CAPI:</strong>{' '}
+                {health.metaCapiConfigured ? (
+                  <span className="text-emerald-700 font-semibold">Connected</span>
+                ) : (
+                  'Pixel only'
+                )}
+              </span>
+              <span>
+                <strong className="text-stone-900">TikTok Events:</strong>{' '}
+                {health.tiktokEventsConfigured ? (
+                  <span className="text-emerald-700 font-semibold">Connected</span>
+                ) : (
+                  'Pixel only'
+                )}
+              </span>
             </div>
             <span className="font-mono text-stone-500 truncate max-w-xs">{health.railwayUrl}</span>
           </div>

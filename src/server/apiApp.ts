@@ -24,6 +24,7 @@ import {
   listOrdersFromFirestore,
   loadClaimedAdminHash,
   saveClaimedAdminHashOnce,
+  saveLeadInFirestore,
   updateOrderInFirestore,
   uploadStickerToFirebaseStorage,
   type AdminAuthHashDoc,
@@ -34,8 +35,18 @@ import {
   isTelegramConfigured,
   sendNewOrderNotifications,
   sendOrderShippedEmail,
+  sendPreviewRecoveryEmail,
   sendTelegramMessage,
 } from './notifications.ts';
+import {
+  extractClientIp,
+  isMetaCapiConfigured,
+  isTikTokEventsConfigured,
+  trackServerInitiateCheckout,
+  trackServerLead,
+  trackServerPurchase,
+  type ConversionUserContext,
+} from './conversionApi.ts';
 import {
   hashAdminPasscode,
   isAllowedArtworkDownloadUrl,
@@ -383,7 +394,32 @@ function buildOrderRecordFromStripeMetadata(params: {
   };
 }
 
-async function fulfillPaidOrder(order: PersistedOrderRecord): Promise<{
+// Sliding-window IP rate limiter for lead/email recovery endpoint (5 requests / 10 min per IP)
+const LEAD_RATE_WINDOW_MS = 10 * 60 * 1000;
+const LEAD_RATE_MAX_REQUESTS = 5;
+const leadRateBuckets = new Map<string, number[]>();
+
+function isLeadRateLimited(ipKey: string): boolean {
+  const now = Date.now();
+  const key = ipKey || 'unknown';
+  const prev = (leadRateBuckets.get(key) || []).filter((ts) => now - ts < LEAD_RATE_WINDOW_MS);
+  if (prev.length >= LEAD_RATE_MAX_REQUESTS) {
+    leadRateBuckets.set(key, prev);
+    return true;
+  }
+  prev.push(now);
+  if (leadRateBuckets.size > 1000) {
+    const oldest = leadRateBuckets.keys().next().value;
+    if (oldest) leadRateBuckets.delete(oldest);
+  }
+  leadRateBuckets.set(key, prev);
+  return false;
+}
+
+async function fulfillPaidOrder(
+  order: PersistedOrderRecord,
+  conversionContext?: Partial<ConversionUserContext>
+): Promise<{
   persistedToFirestore: boolean;
   duplicate: boolean;
 }> {
@@ -410,6 +446,7 @@ async function fulfillPaidOrder(order: PersistedOrderRecord): Promise<{
 
   if (!duplicate) {
     await sendNewOrderNotifications(order);
+    void trackServerPurchase(order, conversionContext).catch(() => {});
   }
 
   return { persistedToFirestore, duplicate };
@@ -521,6 +558,8 @@ export function createApiApp(): express.Express {
       firebaseErrorCode: firebase.errorCode,
       telegramConfigured: isTelegramConfigured(),
       resendConfigured: isResendConfigured(),
+      metaCapiConfigured: isMetaCapiConfigured(),
+      tiktokEventsConfigured: isTikTokEventsConfigured(),
       railwayConfigured: Boolean(getRailwayApiUrl()),
     });
   });
@@ -666,17 +705,69 @@ export function createApiApp(): express.Express {
     }
   });
 
-  // Promo lead unlock -> Direct Telegram alert when configured
+  // Promo lead unlock & preview recovery -> Firestore lead + Resend recovery email + Telegram + Meta/TikTok CAPI
   app.post('/api/notify/lead', async (req, res) => {
-    const email = String(req.body?.email || '').trim().slice(0, 200);
-    if (!email || !email.includes('@')) {
+    const clientIp = extractClientIp(req.headers['x-forwarded-for'], req.socket?.remoteAddress);
+    if (isLeadRateLimited(clientIp || 'local')) {
+      res.status(429).json({
+        detail: 'Too many requests. Please check your inbox for your SAVE15 code or retry in a few minutes.',
+      });
+      return;
+    }
+
+    const email = String(req.body?.email || '').trim().toLowerCase().slice(0, 200);
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       res.status(400).json({ detail: 'Please enter a valid email address.' });
       return;
     }
+
+    const petType = req.body?.petType === 'cat' ? 'cat' : 'dog';
+    const styleId = String(req.body?.styleId || 'custom')
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]/g, '')
+      .slice(0, 40) || 'custom';
+    const sheets = Math.max(1, Math.min(20, Math.round(Number(req.body?.sheets || 2) || 2)));
+    const rawArtworkUrl = typeof req.body?.artworkUrl === 'string' ? req.body.artworkUrl.trim() : '';
+    const safeArtworkUrl =
+      rawArtworkUrl && isAllowedArtworkDownloadUrl(rawArtworkUrl) && rawArtworkUrl.length <= 500
+        ? rawArtworkUrl
+        : null;
+    const fbp = typeof req.body?.fbp === 'string' ? req.body.fbp.trim().slice(0, 128) : undefined;
+    const fbc = typeof req.body?.fbc === 'string' ? req.body.fbc.trim().slice(0, 128) : undefined;
+    const ttclid = typeof req.body?.ttclid === 'string' ? req.body.ttclid.trim().slice(0, 128) : undefined;
+    const eventSourceUrl =
+      typeof req.body?.eventSourceUrl === 'string'
+        ? req.body.eventSourceUrl.trim().slice(0, 500)
+        : undefined;
+
+    const leadId = generateOrderId('LEAD');
+    const promoCode = 'SAVE15';
+
+    // Persist lead to Firestore non-blocking
+    void saveLeadInFirestore({
+      leadId,
+      email,
+      petType,
+      styleId,
+      sheets,
+      promoCode,
+      artworkUrl: safeArtworkUrl,
+      sourceUrl: eventSourceUrl || null,
+      createdAt: new Date().toISOString(),
+    }).catch(() => {});
+
+    // Send branded preview + SAVE15 recovery email via Resend
+    const emailSent = await sendPreviewRecoveryEmail({
+      email,
+      petType,
+      styleId,
+      promoCode,
+      artworkUrl: safeArtworkUrl,
+    }).catch(() => false);
+
+    // Notify studio owner via Telegram
     if (isTelegramConfigured()) {
-      const petType = req.body?.petType === 'cat' ? 'cat' : 'dog';
-      const styleId = String(req.body?.styleId || 'custom').trim().slice(0, 40);
-      const sheets = Number(req.body?.sheets || 2);
       void sendTelegramMessage(
         [
           'New PawPeel Promo Lead',
@@ -684,11 +775,30 @@ export function createApiApp(): express.Express {
           `Pet: ${petType}`,
           `Style: ${styleId}`,
           `Pack viewed: ${sheets} sheet(s)`,
-          'Code unlocked: SAVE15',
+          `Preview attached: ${safeArtworkUrl ? 'Yes' : 'No'}`,
+          `Recovery email sent: ${emailSent ? 'Yes' : 'No'}`,
+          `Code unlocked: ${promoCode}`,
         ].join('\n')
       ).catch(() => {});
     }
-    res.json({ ok: true, promoCode: 'SAVE15' });
+
+    // Fire server-side Meta CAPI Lead & TikTok SubmitForm events
+    void trackServerLead({
+      leadId,
+      styleId,
+      petType,
+      user: {
+        email,
+        clientIp,
+        userAgent: String(req.headers['user-agent'] || ''),
+        fbp,
+        fbc,
+        ttclid,
+        eventSourceUrl,
+      },
+    }).catch(() => {});
+
+    res.json({ ok: true, promoCode, emailSent });
   });
 
   // Contact form -> Direct Telegram alert when configured
@@ -747,7 +857,21 @@ export function createApiApp(): express.Express {
           ? rawImageUrl
           : '';
       const referralSource = String(req.body?.referralSource || '').trim().slice(0, 120);
-      const utmDataStr = req.body?.utmData ? JSON.stringify(req.body.utmData).slice(0, 450) : '';
+      const fbp = typeof req.body?.fbp === 'string' ? req.body.fbp.trim().slice(0, 128) : '';
+      const fbc = typeof req.body?.fbc === 'string' ? req.body.fbc.trim().slice(0, 128) : '';
+      const ttclid = typeof req.body?.ttclid === 'string' ? req.body.ttclid.trim().slice(0, 128) : '';
+      const eventSourceUrl =
+        typeof req.body?.eventSourceUrl === 'string'
+          ? req.body.eventSourceUrl.trim().slice(0, 500)
+          : '';
+      const mergedUtm = {
+        ...(req.body?.utmData && typeof req.body.utmData === 'object' ? req.body.utmData : {}),
+        ...(fbp ? { fbp } : {}),
+        ...(fbc ? { fbc } : {}),
+        ...(ttclid ? { ttclid } : {}),
+        ...(eventSourceUrl ? { eventSourceUrl } : {}),
+      };
+      const utmDataStr = Object.keys(mergedUtm).length > 0 ? JSON.stringify(mergedUtm).slice(0, 450) : '';
 
       const pricing = calculateAuthoritativeOrderCents({
         items,
@@ -822,6 +946,28 @@ export function createApiApp(): express.Express {
         return;
       }
 
+      // Fire server-side InitiateCheckout to Meta CAPI & TikTok Events API
+      void trackServerInitiateCheckout({
+        orderId,
+        value: Number((pricing.totalCents / 100).toFixed(2)),
+        styleId,
+        sheetCount: pricing.totalSheets,
+        user: {
+          email: shipping.email,
+          fullName: shipping.fullName,
+          city: shipping.city,
+          state: shipping.state,
+          zip: shipping.zip,
+          country: shipping.country || 'US',
+          clientIp: extractClientIp(req.headers['x-forwarded-for'], req.socket?.remoteAddress),
+          userAgent: String(req.headers['user-agent'] || ''),
+          fbp: fbp || undefined,
+          fbc: fbc || undefined,
+          ttclid: ttclid || undefined,
+          eventSourceUrl: eventSourceUrl || undefined,
+        },
+      }).catch(() => {});
+
       res.json({
         clientSecret: stripeJson.client_secret,
         orderId,
@@ -895,7 +1041,10 @@ export function createApiApp(): express.Express {
         metadata: pi.metadata || {},
       });
 
-      const fulfillment = await fulfillPaidOrder(orderRecord);
+      const fulfillment = await fulfillPaidOrder(orderRecord, {
+        clientIp: extractClientIp(req.headers['x-forwarded-for'], req.socket?.remoteAddress),
+        userAgent: String(req.headers['user-agent'] || ''),
+      });
 
       res.json({
         ok: true,
@@ -1030,6 +1179,8 @@ export function createApiApp(): express.Express {
       telegramMode: isTelegramConfigured() ? 'direct' : 'unconfigured',
       resendConfigured: isResendConfigured(),
       geminiConfigured: Boolean(process.env.GEMINI_API_KEY || process.env.API_KEY),
+      metaCapiConfigured: isMetaCapiConfigured(),
+      tiktokEventsConfigured: isTikTokEventsConfigured(),
     });
   });
 

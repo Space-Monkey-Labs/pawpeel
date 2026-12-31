@@ -29,7 +29,12 @@ import {
   type GenerationProgress,
 } from '../services/api';
 import { mergeGenerationProgress, tickSmoothProgress } from '../utils/sseParser';
-import { trackAddToCart, trackPhotoUploaded, trackStyleGenerated } from '../utils/tracking';
+import {
+  getAdAttributionContext,
+  trackAddToCart,
+  trackPhotoUploaded,
+  trackStyleGenerated,
+} from '../utils/tracking';
 
 import bottleMockupImg from '../assets/images/mockup_water_bottle_1798532511137.jpg';
 import laptopMockupImg from '../assets/images/mockup_laptop_lid_1798532513105.jpg';
@@ -309,15 +314,22 @@ export const StickerStudio: React.FC<StickerStudioProps> = ({
     setLeadError(null);
     setIsSendingLead(true);
     try {
+      const adAttribution = getAdAttributionContext();
       const res = await submitLeadForPromo({
         email: cleanedEmail,
         styleId: selectedStyle.id,
         petType: studio.petType,
         sheets: studio.sheets,
+        artworkUrl: currentGenerated?.firebaseUrl || null,
+        ...adAttribution,
       });
       setStudio((prev) => ({ ...prev, promoCode: res.promoCode || 'SAVE15' }));
       setPromoInput(res.promoCode || 'SAVE15');
-      setPromoFeedback(`${res.promoCode || 'SAVE15'} unlocked — 15% off applied`);
+      setPromoFeedback(
+        res.emailSent
+          ? `${res.promoCode || 'SAVE15'} unlocked (15% off applied) — we emailed your preview too!`
+          : `${res.promoCode || 'SAVE15'} unlocked — 15% off applied`
+      );
       setLeadEmail('');
     } catch (err) {
       setLeadError(err instanceof Error ? err.message : 'Unable to apply code right now.');
@@ -754,6 +766,44 @@ export const StickerStudio: React.FC<StickerStudioProps> = ({
                   </button>
                 )}
               </div>
+            )}
+            {hasCustomGenerated && !hasActivePromo && !isGenerating && (
+              <form
+                onSubmit={handleUnlockPromoEmail}
+                className="sticker-card rounded-2xl p-3.5 sm:p-4 bg-[#FFFBF0] space-y-2.5 animate-fade-up"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <p className="font-display text-sm font-bold text-[#1F1815] inline-flex items-center gap-1.5">
+                    <Mail className="w-4 h-4 text-[#EF6D55] shrink-0" />
+                    Email this preview &amp; unlock 15% off
+                  </p>
+                  <span className="text-[11px] font-extrabold text-emerald-700 whitespace-nowrap">
+                    Code SAVE15
+                  </span>
+                </div>
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    type="email"
+                    inputMode="email"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    required
+                    value={leadEmail}
+                    onChange={(e) => setLeadEmail(e.target.value)}
+                    placeholder="you@example.com"
+                    aria-label="Email address to receive sticker preview and 15% off code"
+                    className="flex-1 px-3.5 py-2 text-base sm:text-xs bg-white border-2 border-[#1F1815]/25 focus:border-[#1F1815] rounded-xl focus:outline-none min-h-[42px]"
+                  />
+                  <button
+                    type="submit"
+                    disabled={isSendingLead}
+                    className="px-4 py-2 text-xs font-bold text-[#1F1815] bg-[#FFC83D] hover:bg-[#f5bc28] border-2 border-[#1F1815] rounded-xl transition-colors whitespace-nowrap disabled:opacity-60 min-h-[42px]"
+                  >
+                    {isSendingLead ? 'Sending...' : 'Send & Apply 15% Off'}
+                  </button>
+                </div>
+                {leadError && <p className="text-xs font-medium text-red-600">{leadError}</p>}
+              </form>
             )}
           </div>
 

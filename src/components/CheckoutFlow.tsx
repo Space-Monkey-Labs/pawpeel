@@ -43,6 +43,7 @@ import {
   type ShippingDetails,
 } from '../services/api';
 import {
+  getAdAttributionContext,
   getTrackingData,
   trackInitiateCheckout,
   trackPurchase,
@@ -195,6 +196,7 @@ const CheckoutFormInner: React.FC<CheckoutFormInnerProps> = ({
 
       const items = quote.items;
       const trackingData = getTrackingData();
+      const adAttribution = getAdAttributionContext();
 
       const intentData = await createPaymentIntent({
         total: quote.total,
@@ -206,6 +208,7 @@ const CheckoutFormInner: React.FC<CheckoutFormInnerProps> = ({
         digitalPack: studio.includeDigitalPack,
         referralSource: trackingData.referralSource || null,
         utmData: trackingData.utmData || null,
+        ...adAttribution,
       });
 
       const { error: confirmError, paymentIntent } = await stripe.confirmPayment({

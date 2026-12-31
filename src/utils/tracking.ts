@@ -16,7 +16,17 @@ export interface TrackingData {
   referralSource: string | null;
   appliedPromo: string | null;
   utmData: UtmData;
+  fbp?: string | null;
+  fbc?: string | null;
+  ttclid?: string | null;
   lastUpdated?: string;
+}
+
+export interface AdAttributionContext {
+  fbp?: string;
+  fbc?: string;
+  ttclid?: string;
+  eventSourceUrl?: string;
 }
 
 export interface InitTrackingResult extends TrackingData {
@@ -35,23 +45,49 @@ declare global {
   }
 }
 
+function readCookie(name: string): string | null {
+  if (typeof document === 'undefined' || !document.cookie) return null;
+  const prefix = `${name}=`;
+  const parts = document.cookie.split(';');
+  for (const part of parts) {
+    const trimmed = part.trim();
+    if (trimmed.startsWith(prefix)) {
+      return decodeURIComponent(trimmed.slice(prefix.length));
+    }
+  }
+  return null;
+}
+
 export function getTrackingData(): TrackingData {
   if (typeof window === 'undefined') {
     return { referralSource: null, appliedPromo: null, utmData: {} };
   }
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return { referralSource: null, appliedPromo: null, utmData: {} };
-    const parsed = JSON.parse(raw);
+    const parsed = raw ? JSON.parse(raw) : {};
     return {
       referralSource: parsed?.referralSource ?? null,
       appliedPromo: parsed?.appliedPromo ?? null,
       utmData: parsed?.utmData ?? {},
+      fbp: readCookie('_fbp') || parsed?.fbp || null,
+      fbc: readCookie('_fbc') || parsed?.fbc || null,
+      ttclid: parsed?.ttclid || null,
       lastUpdated: parsed?.lastUpdated,
     };
   } catch {
     return { referralSource: null, appliedPromo: null, utmData: {} };
   }
+}
+
+export function getAdAttributionContext(): AdAttributionContext {
+  if (typeof window === 'undefined') return {};
+  const data = getTrackingData();
+  return {
+    ...(data.fbp ? { fbp: data.fbp } : {}),
+    ...(data.fbc ? { fbc: data.fbc } : {}),
+    ...(data.ttclid ? { ttclid: data.ttclid } : {}),
+    eventSourceUrl: window.location.href,
+  };
 }
 
 export function initUrlTracking(): InitTrackingResult {
@@ -122,7 +158,29 @@ export function initUrlTracking(): InitTrackingResult {
       newlyAppliedPromo = true;
     }
 
-    if (newlyTrackedReferral || newlyAppliedPromo || hasUtm) {
+    const fbclid = params.get('fbclid');
+    const ttclid = params.get('ttclid');
+    const cookieFbp = readCookie('_fbp');
+    const cookieFbc = readCookie('_fbc');
+    let hasClickIds = false;
+
+    if (cookieFbp && updated.fbp !== cookieFbp) {
+      updated.fbp = cookieFbp;
+      hasClickIds = true;
+    }
+    if (cookieFbc && updated.fbc !== cookieFbc) {
+      updated.fbc = cookieFbc;
+      hasClickIds = true;
+    } else if (fbclid) {
+      updated.fbc = `fb.1.${Date.now()}.${fbclid.trim().slice(0, 100)}`;
+      hasClickIds = true;
+    }
+    if (ttclid && updated.ttclid !== ttclid) {
+      updated.ttclid = ttclid.trim().slice(0, 128);
+      hasClickIds = true;
+    }
+
+    if (newlyTrackedReferral || newlyAppliedPromo || hasUtm || hasClickIds) {
       updated.lastUpdated = new Date().toISOString();
       localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
     }
@@ -277,6 +335,7 @@ export function trackPurchase(
         });
       }
       window.ttq.track('CompletePayment', {
+        event_id: orderId,
         value: rounded,
         currency: 'USD',
         content_type: 'product',
@@ -288,13 +347,18 @@ export function trackPurchase(
       if (Object.keys(userData).length > 0) {
         window.fbq('init', META_PIXEL_ID, userData);
       }
-      window.fbq('track', 'Purchase', {
-        value: rounded,
-        currency: 'USD',
-        content_type: 'product',
-        content_ids: [orderId],
-        num_items: quantity,
-      });
+      window.fbq(
+        'track',
+        'Purchase',
+        {
+          value: rounded,
+          currency: 'USD',
+          content_type: 'product',
+          content_ids: [orderId],
+          num_items: quantity,
+        },
+        { eventID: orderId }
+      );
     }
   } catch {
     // Non-blocking analytics

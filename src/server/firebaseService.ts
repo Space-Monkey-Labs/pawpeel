@@ -780,3 +780,41 @@ export async function saveClaimedAdminHashOnce(doc: AdminAuthHashDoc): Promise<b
     return false;
   }
 }
+
+// --- Firestore Leads Collection (Preview Recovery & Promo Captures) ---
+
+export interface PersistedLeadRecord {
+  leadId: string;
+  email: string;
+  petType: 'dog' | 'cat';
+  styleId: string;
+  sheets: number;
+  promoCode: string;
+  artworkUrl?: string | null;
+  sourceUrl?: string | null;
+  createdAt: string;
+}
+
+export async function saveLeadInFirestore(lead: PersistedLeadRecord): Promise<boolean> {
+  if (!isValidFirestoreDocId(lead.leadId)) return false;
+  const auth = await getAccessToken();
+  if (!auth) return false;
+
+  try {
+    const url = firestoreDocUrl(auth.projectId, 'leads', lead.leadId);
+    const resp = await fetch(url, {
+      method: 'PATCH',
+      headers: {
+        Authorization: `Bearer ${auth.token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        fields: objectToDocFields(lead as unknown as Record<string, unknown>, ['createdAt']),
+      }),
+    });
+    return resp.ok;
+  } catch {
+    return false;
+  }
+}
+

@@ -416,6 +416,10 @@ export async function createPaymentIntent(params: {
   digitalPack?: boolean;
   referralSource: string | null;
   utmData: UtmData | null;
+  fbp?: string;
+  fbc?: string;
+  ttclid?: string;
+  eventSourceUrl?: string;
 }): Promise<{ clientSecret: string; orderId: string; paymentIntentId: string }> {
   const response = await fetch(getApiUrl('/create-payment-intent'), {
     method: 'POST',
@@ -501,7 +505,12 @@ export async function submitLeadForPromo(payload: {
   styleId: string;
   petType: PetType;
   sheets: number;
-}): Promise<{ ok: boolean; promoCode: string }> {
+  artworkUrl?: string | null;
+  fbp?: string;
+  fbc?: string;
+  ttclid?: string;
+  eventSourceUrl?: string;
+}): Promise<{ ok: boolean; promoCode: string; emailSent?: boolean }> {
   const response = await fetch(getApiUrl('/notify/lead'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -527,6 +536,8 @@ export interface IntegrationHealth {
   telegramMode: 'direct' | 'railway-relay' | 'unconfigured';
   resendConfigured: boolean;
   geminiConfigured: boolean;
+  metaCapiConfigured?: boolean;
+  tiktokEventsConfigured?: boolean;
 }
 
 export async function fetchAdminAuthStatus(): Promise<{
