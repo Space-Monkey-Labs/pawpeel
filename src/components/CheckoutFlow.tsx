@@ -43,6 +43,7 @@ import {
   type ShippingDetails,
 } from '../services/api';
 import {
+  createCheckoutEventId,
   getAdAttributionContext,
   getTrackingData,
   trackInitiateCheckout,
@@ -130,11 +131,18 @@ const CheckoutFormInner: React.FC<CheckoutFormInnerProps> = ({
     return () => window.removeEventListener('resize', onResize);
   }, []);
 
+  // One checkout-session event ID shared by browser + server InitiateCheckout
+  // so Meta/TikTok can deduplicate. Browser event fires exactly once on open.
+  const checkoutEventIdRef = useRef(createCheckoutEventId());
+  const initiateCheckoutFiredRef = useRef(false);
+
   useEffect(() => {
-    trackInitiateCheckout(quote.total, shipping);
-    // Fire when checkout opens or total changes
+    if (initiateCheckoutFiredRef.current) return;
+    initiateCheckoutFiredRef.current = true;
+    trackInitiateCheckout(quote.total, shipping, checkoutEventIdRef.current);
+    // Fire once when checkout opens; total changes must not re-fire.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [quote.total]);
+  }, []);
 
   useEffect(() => {
     if (elements) {
@@ -208,6 +216,7 @@ const CheckoutFormInner: React.FC<CheckoutFormInnerProps> = ({
         digitalPack: studio.includeDigitalPack,
         referralSource: trackingData.referralSource || null,
         utmData: trackingData.utmData || null,
+        checkoutEventId: checkoutEventIdRef.current,
         ...adAttribution,
       });
 

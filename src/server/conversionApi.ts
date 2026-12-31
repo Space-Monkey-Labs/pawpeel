@@ -81,14 +81,73 @@ function normalizeSafeUrl(url?: string | null): string {
   return DEFAULT_EVENT_SOURCE_URL;
 }
 
+function isPrivateIp(ip: string): boolean {
+  const v4 = ip.match(/^(\d+)\.(\d+)\.(\d+)\.(\d+)$/);
+  if (v4) {
+    const [a, b] = [Number(v4[1]), Number(v4[2])];
+    return (
+      a === 0 || a === 10 || a === 127 ||
+      (a === 169 && b === 254) ||
+      (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 168)
+    );
+  }
+  const lower = ip.toLowerCase();
+  return lower === '::1' || lower.startsWith('fe80:') || lower.startsWith('fc') || lower.startsWith('fd');
+}
+
 export function extractClientIp(
   forwardedFor?: string | string[],
   remoteAddress?: string | null
 ): string | undefined {
-  const header = Array.isArray(forwardedFor) ? forwardedFor[0] : forwardedFor;
-  const candidate = (header ? header.split(',')[0] : remoteAddress || '').trim();
-  if (!candidate) return undefined;
-  return candidate.replace(/^::ffff:/, '').slice(0, 64);
+  // Assumption: exactly one trusted proxy (AI Studio/Railway) appends the real
+  // client IP to X-Forwarded-For, so the rightmost *public* entry is the
+  // client and earlier entries may be spoofed by the caller.
+  const header = Array.isArray(forwardedFor) ? forwardedFor.join(',') : forwardedFor;
+  const hops = (header || '')
+    .split(',')
+    .map((h) => h.trim().replace(/^::ffff:/, ''))
+    .filter(Boolean);
+  for (let i = hops.length - 1; i >= 0; i -= 1) {
+    if (!isPrivateIp(hops[i])) return hops[i].slice(0, 64);
+  }
+  const remote = (remoteAddress || '').trim().replace(/^::ffff:/, '');
+  if (remote) return remote.slice(0, 64);
+  return hops.length > 0 ? hops[hops.length - 1].slice(0, 64) : undefined;
+}
+
+export function sanitizeCheckoutEventId(value: unknown): string | undefined {
+  const raw = typeof value === 'string' ? value.trim() : '';
+  return /^[A-Za-z0-9_-]{8,80}$/.test(raw) ? raw : undefined;
+}
+
+export const CONVERSION_FETCH_TIMEOUT_MS = 5000;
+
+export interface ConversionSendResult {
+  ok: boolean;
+  skipped?: boolean;
+  status?: number;
+  code?: number | string;
+  error?: string;
+}
+
+export function logConversionOutcome(
+  provider: 'meta' | 'tiktok',
+  eventName: ConversionEventInput['eventName'],
+  result: ConversionSendResult
+): void {
+  // Status/code only — never tokens, emails, or other PII.
+  const line = JSON.stringify({
+    scope: 'pawpeel-conversion',
+    provider,
+    event: eventName,
+    ok: result.ok,
+    ...(result.skipped ? { skipped: true } : {}),
+    ...(result.status ? { status: result.status } : {}),
+    ...(result.code !== undefined ? { code: result.code } : {}),
+  });
+  if (result.ok || result.skipped) console.info(line);
+  else console.warn(line);
 }
 
 export function buildMetaCapiPayload(
@@ -209,8 +268,9 @@ export function buildTikTokEventPayload(
 }
 
 export async function sendMetaCapiEvent(
-  input: ConversionEventInput
-): Promise<{ ok: boolean; skipped?: boolean; error?: string }> {
+  input: ConversionEventInput,
+  fetchImpl: typeof fetch = fetch
+): Promise<ConversionSendResult> {
   const accessToken = (process.env.META_CAPI_ACCESS_TOKEN || '').trim();
   const pixelId = getMetaPixelId();
   if (!accessToken || !pixelId) {
@@ -219,19 +279,23 @@ export async function sendMetaCapiEvent(
 
   try {
     const payload = buildMetaCapiPayload(input);
-    const resp = await fetch(
-      `https://graph.facebook.com/v21.0/${encodeURIComponent(pixelId)}/events?access_token=${encodeURIComponent(accessToken)}`,
+    const resp = await fetchImpl(
+      `https://graph.facebook.com/v21.0/${encodeURIComponent(pixelId)}/events`,
       {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${accessToken}`,
+        },
         body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(CONVERSION_FETCH_TIMEOUT_MS),
       }
     );
     if (!resp.ok) {
       const detail = await resp.text().catch(() => `HTTP ${resp.status}`);
-      return { ok: false, error: detail.slice(0, 200) };
+      return { ok: false, status: resp.status, error: detail.slice(0, 200) };
     }
-    return { ok: true };
+    return { ok: true, status: resp.status };
   } catch (err) {
     return {
       ok: false,
@@ -241,8 +305,9 @@ export async function sendMetaCapiEvent(
 }
 
 export async function sendTikTokServerEvent(
-  input: ConversionEventInput
-): Promise<{ ok: boolean; skipped?: boolean; error?: string }> {
+  input: ConversionEventInput,
+  fetchImpl: typeof fetch = fetch
+): Promise<ConversionSendResult> {
   const accessToken = (process.env.TIKTOK_EVENTS_ACCESS_TOKEN || '').trim();
   const pixelId = getTikTokPixelId();
   if (!accessToken || !pixelId) {
@@ -251,19 +316,30 @@ export async function sendTikTokServerEvent(
 
   try {
     const payload = buildTikTokEventPayload(input, pixelId);
-    const resp = await fetch('https://business-api.tiktok.com/open_api/v1.3/event/track/', {
+    const resp = await fetchImpl('https://business-api.tiktok.com/open_api/v1.3/event/track/', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         'Access-Token': accessToken,
       },
       body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(CONVERSION_FETCH_TIMEOUT_MS),
     });
-    if (!resp.ok) {
-      const detail = await resp.text().catch(() => `HTTP ${resp.status}`);
-      return { ok: false, error: detail.slice(0, 200) };
+    // TikTok can return HTTP 200 with a non-zero `code` on failure.
+    const body = (await resp.json().catch(() => null)) as {
+      code?: number;
+      message?: string;
+    } | null;
+    const code = typeof body?.code === 'number' ? body.code : undefined;
+    if (!resp.ok || (code !== undefined && code !== 0)) {
+      return {
+        ok: false,
+        status: resp.status,
+        code,
+        error: (body?.message || `HTTP ${resp.status}`).slice(0, 200),
+      };
     }
-    return { ok: true };
+    return { ok: true, status: resp.status, code };
   } catch (err) {
     return {
       ok: false,
@@ -273,7 +349,20 @@ export async function sendTikTokServerEvent(
 }
 
 async function dispatchServerConversion(input: ConversionEventInput): Promise<void> {
-  await Promise.allSettled([sendMetaCapiEvent(input), sendTikTokServerEvent(input)]);
+  const [meta, tiktok] = await Promise.allSettled([
+    sendMetaCapiEvent(input),
+    sendTikTokServerEvent(input),
+  ]);
+  logConversionOutcome(
+    'meta',
+    input.eventName,
+    meta.status === 'fulfilled' ? meta.value : { ok: false, error: 'rejected' }
+  );
+  logConversionOutcome(
+    'tiktok',
+    input.eventName,
+    tiktok.status === 'fulfilled' ? tiktok.value : { ok: false, error: 'rejected' }
+  );
 }
 
 export async function trackServerPurchase(
@@ -314,6 +403,7 @@ export async function trackServerPurchase(
 
 export async function trackServerInitiateCheckout(params: {
   orderId: string;
+  eventId?: string;
   value: number;
   styleId: string;
   sheetCount: number;
@@ -321,7 +411,7 @@ export async function trackServerInitiateCheckout(params: {
 }): Promise<void> {
   await dispatchServerConversion({
     eventName: 'InitiateCheckout',
-    eventId: `ic_${params.orderId}`,
+    eventId: sanitizeCheckoutEventId(params.eventId) || `ic_${params.orderId}`,
     value: params.value,
     currency: 'USD',
     contentName: `PawPeel ${params.styleId} vinyl stickers`,

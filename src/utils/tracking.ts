@@ -38,7 +38,11 @@ declare global {
   interface Window {
     fbq?: (...args: unknown[]) => void;
     ttq?: {
-      track: (event: string, data?: Record<string, unknown>) => void;
+      track: (
+        event: string,
+        data?: Record<string, unknown>,
+        options?: { event_id?: string }
+      ) => void;
       identify: (data: Record<string, unknown>) => void;
       page: () => void;
     };
@@ -285,7 +289,22 @@ export function trackAddToCart(value: number, styleId: string, sheets: number): 
   }
 }
 
-export function trackInitiateCheckout(value: number, details?: CustomerMatchInfo): void {
+export function createCheckoutEventId(): string {
+  try {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+      return `ic_${crypto.randomUUID()}`;
+    }
+  } catch {
+    // fall through
+  }
+  return `ic_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 12)}`;
+}
+
+export function trackInitiateCheckout(
+  value: number,
+  details?: CustomerMatchInfo,
+  eventId?: string
+): void {
   if (typeof window === 'undefined' || !value) return;
   try {
     const rounded = Number(value.toFixed(2));
@@ -294,23 +313,32 @@ export function trackInitiateCheckout(value: number, details?: CustomerMatchInfo
       if (details?.email) {
         window.ttq.identify({ email: details.email.trim().toLowerCase() });
       }
-      window.ttq.track('InitiateCheckout', {
-        value: rounded,
-        currency: 'USD',
-        content_id: 'custom_stickers',
-        content_type: 'product_group',
-      });
+      window.ttq.track(
+        'InitiateCheckout',
+        {
+          value: rounded,
+          currency: 'USD',
+          content_id: 'custom_stickers',
+          content_type: 'product_group',
+        },
+        eventId ? { event_id: eventId } : undefined
+      );
     }
     if (window.fbq) {
       if (Object.keys(userData).length > 0) {
         window.fbq('init', META_PIXEL_ID, userData);
       }
-      window.fbq('track', 'InitiateCheckout', {
-        value: rounded,
-        currency: 'USD',
-        content_ids: ['custom_stickers'],
-        content_type: 'product_group',
-      });
+      window.fbq(
+        'track',
+        'InitiateCheckout',
+        {
+          value: rounded,
+          currency: 'USD',
+          content_ids: ['custom_stickers'],
+          content_type: 'product_group',
+        },
+        eventId ? { eventID: eventId } : undefined
+      );
     }
   } catch {
     // Non-blocking analytics
@@ -334,14 +362,18 @@ export function trackPurchase(
           external_id: orderId,
         });
       }
-      window.ttq.track('CompletePayment', {
-        event_id: orderId,
-        value: rounded,
-        currency: 'USD',
-        content_type: 'product',
-        content_id: orderId,
-        quantity,
-      });
+      // TikTok dedup reads event_id from the options argument, not properties.
+      window.ttq.track(
+        'CompletePayment',
+        {
+          value: rounded,
+          currency: 'USD',
+          content_type: 'product',
+          content_id: orderId,
+          quantity,
+        },
+        { event_id: orderId }
+      );
     }
     if (window.fbq) {
       if (Object.keys(userData).length > 0) {
