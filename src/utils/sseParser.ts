@@ -56,7 +56,7 @@ export function formatGenerationHttpError(status: number, rawDetail?: string): s
     return detail || 'Too many generation requests right now. Please wait a minute and try again.';
   }
   if (status === 502 || status === 503 || status === 504) {
-    return `The PawPeel Railway image server is currently unavailable (HTTP ${status}). Please check the Railway backend and tap Try again.`;
+    return `The PawPeel sticker generator is temporarily unavailable (HTTP ${status}). Please tap Try again in a moment.`;
   }
   if (detail) {
     return detail;

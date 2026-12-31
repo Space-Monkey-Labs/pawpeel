@@ -96,7 +96,16 @@ export const StickerStudio: React.FC<StickerStudioProps> = ({
   const selectedStyle =
     STICKER_STYLES.find((s) => s.id === studio.selectedStyleId) || STICKER_STYLES[2];
   const currentGenerated = studio.generatedByStyle[selectedStyle.id] || null;
-  const activePreviewImage = currentGenerated?.uri || selectedStyle.previewImage;
+  const hasGeneratedArtwork = Boolean(currentGenerated);
+  const hasCustomGenerated = Boolean(
+    currentGenerated && !currentGenerated.usedFallback && studio.originalPhoto
+  );
+  const isAwaitingCustomSticker = Boolean(studio.originalPhoto && !hasCustomGenerated);
+  const activePreviewImage = hasCustomGenerated
+    ? currentGenerated!.uri
+    : studio.originalPhoto
+      ? studio.originalPhoto
+      : currentGenerated?.uri || selectedStyle.previewImage;
   const quote = quoteSheets(
     studio.sizeId,
     studio.sheets,
@@ -104,7 +113,6 @@ export const StickerStudio: React.FC<StickerStudioProps> = ({
     studio.includeDigitalPack,
     studio.mixSizes
   );
-  const hasGeneratedArtwork = Boolean(currentGenerated);
   const hasActivePromo = getPromoDiscountRate(studio.promoCode) > 0;
   const needsPhotoFirst = !hasGeneratedArtwork && !studio.originalPhoto;
 
@@ -413,30 +421,18 @@ export const StickerStudio: React.FC<StickerStudioProps> = ({
           className="hidden"
         />
 
-        {/* Desktop & Tablet Workflow Banner (Compact on mobile to save above-the-fold space) */}
+        {/* Compact Studio Header Banner (hides redundant mobile step label since nav already displays it) */}
         <div
-          className="sticker-card rounded-2xl px-4 py-3 sm:px-5 sm:py-4 mb-4 sm:mb-8 flex flex-col md:flex-row md:items-center justify-between gap-2 sm:gap-4 bg-[#FFC83D]"
+          className="sticker-card rounded-2xl px-3.5 py-2.5 sm:px-5 sm:py-4 mb-3.5 sm:mb-7 flex flex-col md:flex-row md:items-center justify-between gap-2 sm:gap-4 bg-[#FFC83D]"
           style={{ backgroundColor: '#FFC83D' }}
         >
-          <div className="flex items-center justify-between gap-3 md:block">
-            <div>
-              <p className="text-[11px] sm:text-xs font-extrabold text-[#1F1815]/75">
-                Step 1 of 2 · Sticker Studio
-              </p>
-              <h1 className="font-display text-xl sm:text-3xl font-bold tracking-tight text-[#1F1815] leading-tight">
-                Design &amp; preview your sheet
-              </h1>
-            </div>
-            {studio.originalPhoto && (
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                className="lg:hidden inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold text-[#1F1815] bg-white border-2 border-[#1F1815] rounded-xl whitespace-nowrap shrink-0 min-h-[40px]"
-              >
-                <Camera className="w-3.5 h-3.5" />
-                New photo
-              </button>
-            )}
+          <div>
+            <p className="hidden md:block text-xs font-extrabold text-[#1F1815]/75">
+              Step 1 of 2 · Sticker Studio
+            </p>
+            <h1 className="font-display text-lg sm:text-3xl font-bold tracking-tight text-[#1F1815] leading-tight">
+              Design &amp; preview your sheet
+            </h1>
           </div>
           <div className="hidden md:flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-bold text-[#1F1815]">
             <span>1. Upload &amp; Style</span>
@@ -540,7 +536,7 @@ export const StickerStudio: React.FC<StickerStudioProps> = ({
               </div>
 
               <div className="flex items-center justify-end gap-2">
-                {studio.originalPhoto && (
+                {hasCustomGenerated && (
                   <button
                     type="button"
                     disabled={isGenerating}
@@ -552,21 +548,23 @@ export const StickerStudio: React.FC<StickerStudioProps> = ({
                         true
                       )
                     }
-                    className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 text-xs font-bold text-[#1F1815] bg-white border-2 border-[#1F1815] hover:bg-[#FFFBF0] rounded-xl transition-colors disabled:opacity-50 whitespace-nowrap min-h-[40px] sm:min-h-[34px]"
+                    className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 text-xs font-bold text-[#1F1815] bg-white border-2 border-[#1F1815] hover:bg-[#FFFBF0] rounded-xl transition-colors disabled:opacity-50 whitespace-nowrap min-h-[38px] sm:min-h-[34px]"
                   >
                     <RefreshCw className={`w-3.5 h-3.5 ${isGenerating ? 'animate-spin' : ''}`} />
                     Regenerate
                   </button>
                 )}
-                <button
-                  type="button"
-                  disabled={isDownloadingPreview || isGenerating}
-                  onClick={() => void handleDownloadShareCard()}
-                  className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 text-xs font-bold text-[#1F1815] bg-white border-2 border-[#1F1815] hover:bg-[#FFFBF0] rounded-xl transition-colors disabled:opacity-50 whitespace-nowrap min-h-[40px] sm:min-h-[34px]"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  Save preview
-                </button>
+                {!isAwaitingCustomSticker && (
+                  <button
+                    type="button"
+                    disabled={isDownloadingPreview || isGenerating}
+                    onClick={() => void handleDownloadShareCard()}
+                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 text-xs font-bold text-[#1F1815] bg-white border-2 border-[#1F1815] hover:bg-[#FFFBF0] rounded-xl transition-colors disabled:opacity-50 whitespace-nowrap min-h-[38px] sm:min-h-[34px]"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    Save preview
+                  </button>
+                )}
               </div>
             </div>
 
@@ -581,17 +579,39 @@ export const StickerStudio: React.FC<StickerStudioProps> = ({
               }
               className="sticker-card relative aspect-[4/3] sm:aspect-square w-full rounded-2xl sm:rounded-3xl overflow-hidden bg-white flex items-center justify-center"
             >
-              {previewMode === 'sticker' && (
-                <div className="w-full h-full studio-dot-grid flex items-center justify-center p-6 sm:p-14">
-                  <img
-                    data-testid="sticker-preview-image"
-                    src={activePreviewImage}
-                    alt={`${selectedStyle.name} die-cut vinyl pet sticker preview`}
-                    referrerPolicy="no-referrer"
-                    className="max-w-full max-h-full object-contain sticker-drop transition-opacity duration-200"
-                  />
+              {isAwaitingCustomSticker ? (
+                <div
+                  className="w-full h-full studio-dot-grid flex flex-col items-center justify-center p-5 sm:p-10 gap-3 transition-colors duration-200"
+                  style={{ backgroundColor: selectedStyle.accentTint }}
+                >
+                  <div className="relative max-w-[78%] max-h-[78%] rounded-2xl overflow-hidden border-2 border-[#1F1815] bg-white shadow-[4px_4px_0_0_#1F1815]">
+                    <img
+                      data-testid="sticker-preview-image"
+                      src={studio.originalPhoto!}
+                      alt="Your uploaded pet photo"
+                      className="block max-w-full max-h-[210px] sm:max-h-[340px] object-contain"
+                    />
+                  </div>
+                  <p className="text-xs font-bold text-[#1F1815]/80 bg-white/90 border border-[#1F1815]/20 rounded-lg px-2.5 py-1">
+                    Your photo · {selectedStyle.name} sticker pending
+                  </p>
                 </div>
-              )}
+              ) : (
+                <>
+                  {previewMode === 'sticker' && (
+                    <div
+                      className="w-full h-full studio-dot-grid flex items-center justify-center p-6 sm:p-12 transition-colors duration-200"
+                      style={{ backgroundColor: selectedStyle.accentTint }}
+                    >
+                      <img
+                        data-testid="sticker-preview-image"
+                        src={activePreviewImage}
+                        alt={`${selectedStyle.name} die-cut vinyl pet sticker preview`}
+                        referrerPolicy="no-referrer"
+                        className="max-w-full max-h-full object-contain sticker-drop transition-opacity duration-200"
+                      />
+                    </div>
+                  )}
 
               {previewMode === 'sheet' && (
                 <div className="w-full h-full bg-[#F3F1EC] p-3.5 sm:p-10 flex items-center justify-center">
@@ -662,6 +682,8 @@ export const StickerStudio: React.FC<StickerStudioProps> = ({
                   />
                 </div>
               )}
+                </>
+              )}
 
               {/* Live SSE Generation Overlay */}
               {isGenerating && (
@@ -696,9 +718,11 @@ export const StickerStudio: React.FC<StickerStudioProps> = ({
             {/* Clean Unboxed Artwork Metadata */}
             <div className="flex flex-wrap items-center justify-between gap-1.5 text-xs text-stone-500 px-1">
               <span>
-                {hasGeneratedArtwork && !currentGenerated?.usedFallback && studio.originalPhoto
+                {hasCustomGenerated
                   ? `Your custom ${selectedStyle.name} artwork`
-                  : `Example ${selectedStyle.name} preview`}
+                  : isAwaitingCustomSticker
+                    ? `Your uploaded photo · ${selectedStyle.name} not generated yet`
+                    : `Example ${selectedStyle.name} preview`}
               </span>
               <span className="tabular-nums font-medium text-stone-600">
                 {quote.stickerCount} stickers · {quote.size.size}
@@ -742,49 +766,57 @@ export const StickerStudio: React.FC<StickerStudioProps> = ({
                   Choose style
                 </h2>
                 <span className="text-xs font-bold text-[#EF6D55]">
-                  {selectedStyle.name} · swipe all 7
+                  {selectedStyle.name}
+                  <span className="sm:hidden"> · swipe all 7</span>
+                  <span className="hidden sm:inline"> · 7 styles</span>
                 </span>
               </div>
 
               {/* Horizontal thumb-swipe carousel on mobile; 4-column grid on sm+ */}
-              <div className="flex overflow-x-auto snap-x snap-mandatory gap-2.5 -mx-1 px-1 pb-1.5 no-scrollbar sm:grid sm:grid-cols-4 sm:overflow-visible sm:mx-0 sm:px-0 sm:pb-0">
-                {STICKER_STYLES.map((style) => {
-                  const active = studio.selectedStyleId === style.id;
-                  const cached = Boolean(studio.generatedByStyle[style.id]);
-                  return (
-                    <button
-                      key={style.id}
-                      type="button"
-                      onClick={() => handleSelectStyle(style.id)}
-                      aria-pressed={active}
-                      className={`snap-start w-[86px] shrink-0 sm:w-auto p-2 rounded-2xl border-2 text-center transition-all flex flex-col items-center ${
-                        active
-                          ? 'border-[#1F1815] bg-[#FFC83D] shadow-[3px_3px_0_0_#1F1815]'
-                          : 'border-[#1F1815]/20 bg-[#FFFBF0] hover:border-[#1F1815]'
-                      }`}
-                    >
-                      <div className="w-full aspect-square p-1 flex items-center justify-center relative">
-                        <img
-                          src={studio.generatedByStyle[style.id]?.uri || style.previewImage}
-                          alt={style.name}
-                          referrerPolicy="no-referrer"
-                          className="w-full h-full object-contain"
-                        />
-                        {cached && studio.originalPhoto && (
-                          <span
-                            aria-label="Preview generated"
-                            className="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-[#8BC34A] border border-[#1F1815] text-[#1F1815] flex items-center justify-center"
-                          >
-                            <Check className="w-2.5 h-2.5 stroke-[3]" />
-                          </span>
-                        )}
-                      </div>
-                      <span className="text-[11px] sm:text-xs font-bold text-[#1F1815] mt-1 truncate w-full">
-                        {style.name}
-                      </span>
-                    </button>
-                  );
-                })}
+              <div className="relative">
+                <div className="flex overflow-x-auto snap-x snap-mandatory gap-2.5 pr-6 pb-1.5 no-scrollbar sm:grid sm:grid-cols-4 sm:overflow-visible sm:pr-0 sm:pb-0">
+                  {STICKER_STYLES.map((style) => {
+                    const active = studio.selectedStyleId === style.id;
+                    const cached = Boolean(studio.generatedByStyle[style.id]);
+                    return (
+                      <button
+                        key={style.id}
+                        type="button"
+                        onClick={() => handleSelectStyle(style.id)}
+                        aria-pressed={active}
+                        className={`snap-start w-[82px] shrink-0 sm:w-auto p-2 rounded-2xl border-2 text-center transition-all flex flex-col items-center ${
+                          active
+                            ? 'border-[#1F1815] bg-[#FFC83D] shadow-[2px_2px_0_0_#1F1815]'
+                            : 'border-[#1F1815]/15 bg-[#FFFBF0] hover:border-[#1F1815]/60'
+                        }`}
+                      >
+                        <div className="w-full aspect-square p-1 flex items-center justify-center relative">
+                          <img
+                            src={studio.generatedByStyle[style.id]?.uri || style.previewImage}
+                            alt={style.name}
+                            referrerPolicy="no-referrer"
+                            className="w-full h-full object-contain sticker-drop-sm"
+                          />
+                          {cached && studio.originalPhoto && (
+                            <span
+                              aria-label="Preview generated"
+                              className="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-[#8BC34A] border border-[#1F1815] text-[#1F1815] flex items-center justify-center"
+                            >
+                              <Check className="w-2.5 h-2.5 stroke-[3]" />
+                            </span>
+                          )}
+                        </div>
+                        <span className="text-[11px] sm:text-xs font-bold text-[#1F1815] mt-1 leading-tight line-clamp-1 w-full">
+                          {style.name}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-y-0 right-0 w-7 bg-gradient-to-l from-white to-transparent sm:hidden"
+                />
               </div>
             </section>
 
@@ -821,18 +853,18 @@ export const StickerStudio: React.FC<StickerStudioProps> = ({
               </div>
 
               {studio.originalPhoto ? (
-                <div className="flex items-center justify-between gap-3 p-3 bg-[#FAFAF8] border border-stone-200 rounded-xl">
+                <div className="flex items-center justify-between gap-3 p-3 bg-[#FFFBF0] border-2 border-[#1F1815]/15 rounded-2xl">
                   <div className="flex items-center gap-3 min-w-0">
                     <img
                       src={studio.originalPhoto}
                       alt="Uploaded original pet photo"
-                      className="w-12 h-12 sm:w-14 sm:h-14 rounded-lg object-cover border border-stone-200 shrink-0"
+                      className="w-12 h-12 sm:w-14 sm:h-14 rounded-xl object-cover border-2 border-[#1F1815]/20 shrink-0"
                     />
                     <div className="min-w-0">
-                      <p className="text-sm font-semibold text-stone-900 truncate">
+                      <p className="text-sm font-bold text-[#1F1815] truncate">
                         Original photo saved
                       </p>
-                      <p className="text-xs text-stone-500">
+                      <p className="text-xs text-[#6A5D55]">
                         Switch any style without re-uploading
                       </p>
                     </div>
@@ -840,7 +872,7 @@ export const StickerStudio: React.FC<StickerStudioProps> = ({
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className="px-3.5 py-2 text-xs font-semibold text-stone-800 bg-white border border-stone-300 hover:border-stone-500 rounded-lg transition-colors whitespace-nowrap shrink-0 min-h-[40px]"
+                    className="px-3.5 py-2 text-xs font-bold text-[#1F1815] bg-white border-2 border-[#1F1815] hover:bg-[#FFC83D] rounded-xl transition-colors whitespace-nowrap shrink-0 min-h-[40px]"
                   >
                     Change
                   </button>
@@ -850,13 +882,13 @@ export const StickerStudio: React.FC<StickerStudioProps> = ({
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className="w-full border-2 border-dashed border-stone-300 hover:border-[#E04F33] bg-[#FAFAF8] rounded-xl p-4 sm:p-5 text-center transition-colors min-h-[96px]"
+                    className="w-full border-2 border-dashed border-[#1F1815]/30 hover:border-[#EF6D55] bg-[#FFFBF0] rounded-2xl p-4 sm:p-5 text-center transition-colors min-h-[96px]"
                   >
-                    <Upload className="w-5 h-5 text-[#E04F33] mx-auto mb-1.5" />
-                    <p className="text-sm font-semibold text-stone-900">
+                    <Upload className="w-5 h-5 text-[#EF6D55] mx-auto mb-1.5" />
+                    <p className="text-sm font-bold text-[#1F1815]">
                       Upload your {studio.petType}’s photo
                     </p>
-                    <p className="text-xs text-stone-500 mt-0.5">
+                    <p className="text-xs text-[#6A5D55] mt-0.5">
                       Clear, well-lit face photo · JPG, PNG, WEBP up to 10 MB
                     </p>
                   </button>
@@ -943,8 +975,8 @@ export const StickerStudio: React.FC<StickerStudioProps> = ({
                         onClick={() => setStudio((prev) => ({ ...prev, sheets: bundle.sheets }))}
                         className={`w-full p-3.5 sm:p-4 rounded-2xl border-2 text-left flex items-center justify-between gap-3 transition-all min-h-[68px] ${
                           active
-                            ? 'border-[#1F1815] bg-[#FFC83D] shadow-[4px_4px_0_0_#1F1815]'
-                            : 'border-[#1F1815]/25 bg-[#FFFBF0] hover:border-[#1F1815]'
+                            ? 'border-[#1F1815] bg-[#FFC83D] shadow-[2px_2px_0_0_#1F1815]'
+                            : 'border-[#1F1815]/20 bg-[#FFFBF0] hover:border-[#1F1815]'
                         }`}
                       >
                         <div className="min-w-0">
@@ -989,7 +1021,8 @@ export const StickerStudio: React.FC<StickerStudioProps> = ({
                     />
                     <span className="text-xs leading-snug">
                       <strong className="text-[#1F1815] block">
-                        Mix sizes at no extra cost ({quote.isMixedSizes ? quote.packSummary : 'split 3" & 2" sheets'})
+                        Mix sizes at no extra cost ·{' '}
+                        {quote.isMixedSizes ? quote.packSummary : 'split 3" & 2" sheets'}
                       </strong>
                       <span className="text-[#6A5D55]">
                         Big stickers for bottles &amp; laptops plus 20/sheet minis for phones &amp; friends.
@@ -1165,12 +1198,21 @@ export const StickerStudio: React.FC<StickerStudioProps> = ({
       <div className="fixed bottom-0 inset-x-0 z-40 lg:hidden bg-[#FFFBF0]/95 backdrop-blur-md border-t-2 border-[#1F1815] px-3.5 pt-2.5 pb-safe shadow-[0_-6px_20px_rgba(31,24,21,0.12)]">
         <div className="max-w-xl mx-auto flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-11 h-11 rounded-xl bg-white border-2 border-[#1F1815] p-1 shrink-0 flex items-center justify-center">
+            <div
+              className={`w-11 h-11 rounded-xl border-2 border-[#1F1815] shrink-0 flex items-center justify-center overflow-hidden ${
+                isAwaitingCustomSticker ? 'p-0' : 'p-1'
+              }`}
+              style={{ backgroundColor: selectedStyle.accentTint }}
+            >
               <img
                 src={activePreviewImage}
                 alt=""
                 referrerPolicy="no-referrer"
-                className="w-full h-full object-contain"
+                className={
+                  isAwaitingCustomSticker
+                    ? 'w-full h-full object-cover'
+                    : 'w-full h-full object-contain sticker-drop-sm'
+                }
               />
             </div>
             <div className="min-w-0">

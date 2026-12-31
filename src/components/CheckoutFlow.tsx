@@ -37,7 +37,8 @@ import {
 import {
   confirmOrderWithBackend,
   createPaymentIntent,
-  fetchStripePublishableKey,
+  fetchPaymentConfig,
+  submitPreviewOrder,
   type OrderResult,
   type ShippingDetails,
 } from '../services/api';
@@ -62,6 +63,9 @@ interface CheckoutFormInnerProps {
   setStudio: React.Dispatch<React.SetStateAction<StudioState>>;
   onBackToStudio: () => void;
   onStartNewOrder: () => void;
+  paymentMode: 'stripe' | 'preview';
+  stripe: Stripe | null;
+  elements: ReturnType<typeof useElements>;
 }
 
 const INPUT_CLASS =
@@ -72,15 +76,17 @@ const CheckoutFormInner: React.FC<CheckoutFormInnerProps> = ({
   setStudio,
   onBackToStudio,
   onStartNewOrder,
+  paymentMode,
+  stripe,
+  elements,
 }) => {
-  const stripe = useStripe();
-  const elements = useElements();
   const errorAlertRef = useRef<HTMLDivElement>(null);
 
   const selectedStyle =
     STICKER_STYLES.find((s) => s.id === studio.selectedStyleId) || STICKER_STYLES[2];
   const generatedEntry = studio.generatedByStyle[selectedStyle.id];
-  const artworkPreview = generatedEntry?.uri || selectedStyle.previewImage;
+  const artworkPreview =
+    generatedEntry?.uri || studio.originalPhoto || selectedStyle.previewImage;
   const firebaseUrl = generatedEntry?.firebaseUrl || null;
   const quote = quoteSheets(
     studio.sizeId,
@@ -266,6 +272,28 @@ const CheckoutFormInner: React.FC<CheckoutFormInnerProps> = ({
       setPaymentError('Please complete all required shipping fields before paying.');
       return;
     }
+    if (paymentMode === 'preview') {
+      setPaymentError(null);
+      setIsProcessing(true);
+      try {
+        const result = await submitPreviewOrder({
+          styleId: selectedStyle.id,
+          shipping,
+          items: quote.items,
+          promoCode: studio.promoCode,
+          digitalPack: studio.includeDigitalPack,
+          total: quote.total,
+        });
+        setOrderComplete(result);
+      } catch (err) {
+        setPaymentError(
+          err instanceof Error ? err.message : 'Unable to place preview test order.'
+        );
+      } finally {
+        setIsProcessing(false);
+      }
+      return;
+    }
     await executeOrderPayment(shipping);
   };
 
@@ -434,17 +462,29 @@ const CheckoutFormInner: React.FC<CheckoutFormInnerProps> = ({
           </div>
 
           <div>
-            <p className="text-xs font-semibold text-emerald-700 mb-1">Order confirmed</p>
+            <p className="text-xs font-semibold text-emerald-700 mb-1">
+              {orderComplete.status === 'preview'
+                ? 'Preview test order recorded (no card charged)'
+                : 'Order confirmed'}
+            </p>
             <h1 className="font-display text-2xl sm:text-4xl font-extrabold text-stone-900">
-              Your stickers are headed to print.
+              {orderComplete.status === 'preview'
+                ? 'Preview checkout complete!'
+                : 'Your stickers are headed to print.'}
             </h1>
             <p className="text-sm text-stone-600 mt-2">
-              Thank you, {orderComplete.shipping.fullName.split(' ')[0]}. Confirmation and tracking
-              updates will be sent to{' '}
-              <span className="font-medium text-stone-900 break-all">
-                {orderComplete.shipping.email}
-              </span>
-              .
+              {orderComplete.status === 'preview'
+                ? `Nice work, ${orderComplete.shipping.fullName.split(' ')[0]}! Add your Stripe keys in Settings > Secrets whenever you are ready to accept live card, Apple Pay, and Google Pay orders.`
+                : (
+                  <>
+                    Thank you, {orderComplete.shipping.fullName.split(' ')[0]}. Confirmation and
+                    tracking updates will be sent to{' '}
+                    <span className="font-medium text-stone-900 break-all">
+                      {orderComplete.shipping.email}
+                    </span>
+                    .
+                  </>
+                )}
             </p>
           </div>
 
@@ -559,12 +599,15 @@ const CheckoutFormInner: React.FC<CheckoutFormInnerProps> = ({
           className="w-full p-3.5 flex items-center justify-between gap-3 text-left bg-white min-h-[68px]"
         >
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-12 h-12 rounded-xl bg-[#F3F1EC] border border-stone-200 p-1.5 shrink-0 flex items-center justify-center">
+            <div
+              className="w-12 h-12 rounded-xl border-2 border-[#1F1815] p-1 shrink-0 flex items-center justify-center"
+              style={{ backgroundColor: selectedStyle.accentTint }}
+            >
               <img
                 src={artworkPreview}
                 alt={`${selectedStyle.name} approved sticker artwork`}
                 referrerPolicy="no-referrer"
-                className="w-full h-full object-contain"
+                className="w-full h-full object-contain sticker-drop-sm"
               />
             </div>
             <div className="min-w-0">
@@ -600,43 +643,49 @@ const CheckoutFormInner: React.FC<CheckoutFormInnerProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-8 lg:gap-10 items-start">
         {/* LEFT COLUMN: Express Checkout + Shipping + Stripe Card */}
         <div className="lg:col-span-7 space-y-4 sm:space-y-6">
-          {/* 1-Tap Wallet Express Checkout (Apple Pay / Google Pay / Link) */}
-          <section className="sticker-card rounded-2xl sm:rounded-3xl p-4 sm:p-6">
-            <div className="flex items-center justify-between mb-3">
-              <h2 className="font-display text-base font-bold text-stone-900">Express checkout</h2>
-              <span className="text-xs font-semibold text-emerald-700">1-tap fastest pay</span>
-            </div>
-            <div className="min-h-[48px]">
-              <ExpressCheckoutElement
-                onReady={({ availablePaymentMethods }) => {
-                  setExpressReady(Boolean(availablePaymentMethods));
-                }}
-                onConfirm={handleExpressConfirm}
-                options={{
-                  buttonType: {
-                    applePay: 'buy',
-                    googlePay: 'buy',
-                  },
-                  emailRequired: true,
-                  shippingAddressRequired: true,
-                  allowedShippingCountries: ['US'],
-                }}
-              />
-            </div>
-            {!expressReady && (
-              <p className="text-xs text-stone-500 mt-2">
-                Apple Pay and Google Pay appear automatically on supported devices and browsers.
-              </p>
-            )}
-          </section>
+          {/* 1-Tap Wallet Express Checkout (Apple Pay / Google Pay / Link) when Stripe is connected */}
+          {paymentMode === 'stripe' && (
+            <>
+              <section className="sticker-card rounded-2xl sm:rounded-3xl p-4 sm:p-6">
+                <div className="flex items-center justify-between mb-3">
+                  <h2 className="font-display text-base font-bold text-stone-900">
+                    Express checkout
+                  </h2>
+                  <span className="text-xs font-semibold text-emerald-700">1-tap fastest pay</span>
+                </div>
+                <div className="min-h-[48px]">
+                  <ExpressCheckoutElement
+                    onReady={({ availablePaymentMethods }) => {
+                      setExpressReady(Boolean(availablePaymentMethods));
+                    }}
+                    onConfirm={handleExpressConfirm}
+                    options={{
+                      buttonType: {
+                        applePay: 'buy',
+                        googlePay: 'buy',
+                      },
+                      emailRequired: true,
+                      shippingAddressRequired: true,
+                      allowedShippingCountries: ['US'],
+                    }}
+                  />
+                </div>
+                {!expressReady && (
+                  <p className="text-xs text-stone-500 mt-2">
+                    Apple Pay and Google Pay appear automatically on supported devices and browsers.
+                  </p>
+                )}
+              </section>
 
-          <div className="flex items-center gap-3 px-2" aria-hidden="true">
-            <div className="h-px flex-1 bg-[#1F1815]/15" />
-            <span className="text-xs font-bold text-[#6A5D55] whitespace-nowrap">
-              Or ship &amp; pay with card
-            </span>
-            <div className="h-px flex-1 bg-[#1F1815]/15" />
-          </div>
+              <div className="flex items-center gap-3 px-2" aria-hidden="true">
+                <div className="h-px flex-1 bg-[#1F1815]/15" />
+                <span className="text-xs font-bold text-[#6A5D55] whitespace-nowrap">
+                  Or ship &amp; pay with card
+                </span>
+                <div className="h-px flex-1 bg-[#1F1815]/15" />
+              </div>
+            </>
+          )}
 
           {/* Standard Shipping + Card Payment Form */}
           <form onSubmit={handleCardSubmit} className="space-y-4 sm:space-y-6">
@@ -840,11 +889,26 @@ const CheckoutFormInner: React.FC<CheckoutFormInnerProps> = ({
                 <h2 className="font-display text-base font-bold text-[#1F1815]">Payment details</h2>
                 <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#6A5D55]">
                   <Lock className="w-3.5 h-3.5" />
-                  Encrypted by Stripe
+                  {paymentMode === 'stripe' ? 'Encrypted by Stripe' : 'Stripe ready'}
                 </span>
               </div>
 
-              <PaymentElement />
+              {paymentMode === 'stripe' ? (
+                <PaymentElement />
+              ) : (
+                <div className="rounded-2xl border-2 border-[#1F1815]/20 bg-[#FFFBF0] p-4 space-y-2 text-xs text-[#4A403A]">
+                  <p className="font-bold text-[#1F1815]">
+                    Connect Stripe for live cards, Apple Pay &amp; Google Pay
+                  </p>
+                  <p className="leading-relaxed">
+                    Add your <code className="font-mono font-semibold">STRIPE_PUBLISHABLE_KEY</code>{' '}
+                    and <code className="font-mono font-semibold">STRIPE_SECRET_KEY</code> in{' '}
+                    <strong className="text-[#1F1815]">Settings &gt; Secrets</strong> to activate live
+                    Stripe checkout. You can place a test order below right now to preview the full
+                    confirmation flow without being charged.
+                  </p>
+                </div>
+              )}
 
               {paymentError && (
                 <div
@@ -858,18 +922,23 @@ const CheckoutFormInner: React.FC<CheckoutFormInnerProps> = ({
 
               <button
                 type="submit"
-                disabled={isProcessing || !stripe}
+                disabled={isProcessing || (paymentMode === 'stripe' && !stripe)}
                 className="btn-paw-primary w-full py-4 px-5 font-display text-base sm:text-lg font-bold rounded-2xl disabled:opacity-60 inline-flex items-center justify-center gap-2 min-h-[54px]"
               >
                 {isProcessing ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin" />
-                    Processing payment...
+                    {paymentMode === 'stripe' ? 'Processing payment...' : 'Creating preview order...'}
                   </>
-                ) : (
+                ) : paymentMode === 'stripe' ? (
                   <>
                     <Lock className="w-4 h-4" />
                     Pay ${quote.total.toFixed(2)} &amp; Print Stickers
+                  </>
+                ) : (
+                  <>
+                    <CheckCircle2 className="w-4 h-4" />
+                    Place Preview Order · ${quote.total.toFixed(2)} (No Charge)
                   </>
                 )}
               </button>
@@ -885,12 +954,15 @@ const CheckoutFormInner: React.FC<CheckoutFormInnerProps> = ({
         {/* RIGHT COLUMN (Desktop): Sticky Order Summary & Quick Bundle Adjuster */}
         <aside className="hidden lg:block sticker-card lg:col-span-5 lg:sticky lg:top-24 rounded-3xl p-6 space-y-5">
           <div className="flex items-center gap-4 pb-5 border-b border-stone-100">
-            <div className="w-20 h-20 rounded-xl bg-[#F3F1EC] p-2 shrink-0 flex items-center justify-center">
+            <div
+              className="w-20 h-20 rounded-2xl border-2 border-[#1F1815] studio-dot-grid p-1.5 shrink-0 flex items-center justify-center"
+              style={{ backgroundColor: selectedStyle.accentTint }}
+            >
               <img
                 src={artworkPreview}
                 alt={`${selectedStyle.name} approved sticker artwork`}
                 referrerPolicy="no-referrer"
-                className="w-full h-full object-contain"
+                className="w-full h-full object-contain sticker-drop-sm"
               />
             </div>
             <div className="min-w-0">
@@ -909,6 +981,19 @@ const CheckoutFormInner: React.FC<CheckoutFormInnerProps> = ({
   );
 };
 
+const StripeCheckoutInner: React.FC<CheckoutFlowProps> = (props) => {
+  const stripe = useStripe();
+  const elements = useElements();
+  return (
+    <CheckoutFormInner
+      {...props}
+      paymentMode="stripe"
+      stripe={stripe}
+      elements={elements}
+    />
+  );
+};
+
 export const CheckoutFlow: React.FC<CheckoutFlowProps> = ({
   studio,
   setStudio,
@@ -918,7 +1003,9 @@ export const CheckoutFlow: React.FC<CheckoutFlowProps> = ({
   const [stripePromise, setStripePromise] = useState<Promise<Stripe | null> | null>(
     () => cachedStripePromise
   );
-  const [keyError, setKeyError] = useState<string | null>(null);
+  const [paymentMode, setPaymentMode] = useState<'loading' | 'stripe' | 'preview'>(() =>
+    cachedStripePromise ? 'stripe' : 'loading'
+  );
   const quote = quoteSheets(
     studio.sizeId,
     studio.sheets,
@@ -928,53 +1015,52 @@ export const CheckoutFlow: React.FC<CheckoutFlowProps> = ({
   );
 
   useEffect(() => {
-    if (cachedStripePromise) return;
+    if (cachedStripePromise) {
+      setPaymentMode('stripe');
+      return;
+    }
     let cancelled = false;
-    fetchStripePublishableKey()
-      .then((key) => {
+    fetchPaymentConfig()
+      .then((cfg) => {
         if (cancelled) return;
-        cachedStripePromise = loadStripe(key);
-        setStripePromise(cachedStripePromise);
+        if (cfg.mode === 'stripe' && cfg.publishableKey) {
+          cachedStripePromise = loadStripe(cfg.publishableKey);
+          setStripePromise(cachedStripePromise);
+          setPaymentMode('stripe');
+        } else {
+          setPaymentMode('preview');
+        }
       })
-      .catch((err) => {
-        if (cancelled) return;
-        setKeyError(
-          err instanceof Error
-            ? err.message
-            : 'Unable to load payment configuration from PawPeel server.'
-        );
+      .catch(() => {
+        if (!cancelled) {
+          setPaymentMode('preview');
+        }
       });
     return () => {
       cancelled = true;
     };
   }, []);
 
-  if (keyError) {
-    return (
-      <main className="max-w-xl mx-auto px-4 py-14 sm:py-20 text-center">
-        <div className="sticker-card rounded-2xl p-6 sm:p-8 space-y-4">
-          <h1 className="font-display text-2xl font-bold text-stone-900">
-            Payment gateway unavailable
-          </h1>
-          <p className="text-sm text-stone-600">{keyError}</p>
-          <button
-            type="button"
-            onClick={onBackToStudio}
-            className="px-5 py-3 text-sm font-semibold text-white bg-[#18181B] rounded-xl hover:bg-stone-800 transition-colors min-h-[46px]"
-          >
-            Back to Sticker Studio
-          </button>
-        </div>
-      </main>
-    );
-  }
-
-  if (!stripePromise) {
+  if (paymentMode === 'loading') {
     return (
       <main className="max-w-xl mx-auto px-4 py-20 sm:py-24 text-center">
         <Loader2 className="w-7 h-7 animate-spin text-[#E04F33] mx-auto mb-3" />
         <p className="text-sm font-medium text-stone-600">Loading secure checkout...</p>
       </main>
+    );
+  }
+
+  if (paymentMode === 'preview' || !stripePromise) {
+    return (
+      <CheckoutFormInner
+        studio={studio}
+        setStudio={setStudio}
+        onBackToStudio={onBackToStudio}
+        onStartNewOrder={onStartNewOrder}
+        paymentMode="preview"
+        stripe={null}
+        elements={null}
+      />
     );
   }
 
@@ -997,7 +1083,7 @@ export const CheckoutFlow: React.FC<CheckoutFlowProps> = ({
         },
       }}
     >
-      <CheckoutFormInner
+      <StripeCheckoutInner
         studio={studio}
         setStudio={setStudio}
         onBackToStudio={onBackToStudio}

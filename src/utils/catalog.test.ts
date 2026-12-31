@@ -1,0 +1,44 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  STICKER_STYLES,
+  buildOrderItems,
+  getPromoDiscountRate,
+  quoteSheets,
+} from './catalog';
+
+test('catalog defines all 7 sticker styles with distinct preview PNGs and pastel tints', () => {
+  assert.equal(STICKER_STYLES.length, 7);
+  const ids = new Set(STICKER_STYLES.map((s) => s.id));
+  assert.equal(ids.size, 7);
+  for (const style of STICKER_STYLES) {
+    assert.ok(style.previewImage.endsWith('.png'));
+    assert.ok(style.accentTint.startsWith('#'));
+  }
+});
+
+test('quoteSheets calculates bundle totals, promo discounts, digital pack, and free shipping', () => {
+  const starter = quoteSheets('medium', 1);
+  assert.equal(starter.totalCents, 1699);
+  assert.equal(starter.shippingCents, 0);
+  assert.equal(starter.stickerCount, 9);
+
+  const mixed = quoteSheets('medium', 2, 'SAVE15', true, true);
+  assert.equal(mixed.isMixedSizes, true);
+  assert.equal(mixed.stickerCount, 29);
+  assert.equal(mixed.discountCents, 375);
+  assert.equal(mixed.digitalPackCents, 399);
+  assert.equal(mixed.totalCents, 2499 - 375 + 399);
+});
+
+test('buildOrderItems splits 4-sheet mixed orders cleanly and validates promo codes', () => {
+  const split = buildOrderItems('large', 4, true);
+  assert.equal(split.isMixedSizes, true);
+  assert.deepEqual(split.items, [
+    { size: 'large', quantity: 2 },
+    { size: 'small', quantity: 2 },
+  ]);
+  assert.equal(split.stickerCount, 48);
+  assert.equal(getPromoDiscountRate('save15'), 0.15);
+  assert.equal(getPromoDiscountRate('INVALID'), 0);
+});

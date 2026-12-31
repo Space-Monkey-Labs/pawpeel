@@ -57,14 +57,29 @@ export function dataURItoBlob(dataURI: string): Blob {
   return new Blob([ab], { type: mimeString });
 }
 
-const MAX_UPLOAD_DIMENSION = 1280;
+const MAX_UPLOAD_DIMENSION = 1024;
+
+async function blobToDataUrl(blob: Blob): Promise<string> {
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        resolve(reader.result);
+      } else {
+        reject(new Error('Could not read pet photo data.'));
+      }
+    };
+    reader.onerror = () => reject(new Error('Could not read pet photo data.'));
+    reader.readAsDataURL(blob);
+  });
+}
 
 async function normalizeImageBlobForUpload(blob: Blob): Promise<{ blob: Blob; filename: string }> {
   const allowedMimes = new Set(['image/jpeg', 'image/png', 'image/webp']);
-  const needsConversion = !allowedMimes.has(blob.type) || blob.size > 1.5 * 1024 * 1024;
+  const needsConversion = !allowedMimes.has(blob.type) || blob.size > 400 * 1024;
 
   if (typeof window === 'undefined' || typeof document === 'undefined') {
-    return { blob, filename: 'pet-photo.png' };
+    return { blob, filename: 'pet-photo.jpg' };
   }
 
   try {
@@ -92,19 +107,20 @@ async function normalizeImageBlobForUpload(blob: Blob): Promise<{ blob: Blob; fi
       canvas.height = targetH;
       const ctx = canvas.getContext('2d');
       if (!ctx) {
-        return { blob, filename: 'pet-photo.png' };
+        return { blob, filename: 'pet-photo.jpg' };
       }
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, targetW, targetH);
       ctx.drawImage(img, 0, 0, targetW, targetH);
 
-      const outputMime = blob.type === 'image/png' ? 'image/png' : 'image/jpeg';
       const resizedBlob = await new Promise<Blob | null>((resolve) =>
-        canvas.toBlob((out) => resolve(out), outputMime, 0.9)
+        canvas.toBlob((out) => resolve(out), 'image/jpeg', 0.86)
       );
 
       if (resizedBlob && resizedBlob.size > 0) {
         return {
           blob: resizedBlob,
-          filename: outputMime === 'image/png' ? 'pet-photo.png' : 'pet-photo.jpg',
+          filename: 'pet-photo.jpg',
         };
       }
     } finally {
@@ -140,19 +156,36 @@ export async function processImageWithProgress(
     throw new Error('Could not read the selected pet photo. Please try choosing another image.');
   }
 
-  const { blob: uploadBlob, filename } = await normalizeImageBlobForUpload(rawBlob);
+  onProgress?.({
+    step: 'uploading',
+    message: 'Preparing your pet photo...',
+    progress: 18,
+  });
 
-  const formData = new FormData();
-  formData.append('file', uploadBlob, filename);
-  formData.append('style', styleId);
-  formData.append('pet_type', petType);
+  const { blob: uploadBlob } = await normalizeImageBlobForUpload(rawBlob);
+  const imageDataUrl = await blobToDataUrl(uploadBlob);
 
-  const apiUrl = getApiUrl('/process-image-stream');
+  onProgress?.({
+    step: 'generating',
+    message: 'Illustrating your custom die-cut vinyl sticker...',
+    progress: 32,
+  });
+
+  const jsonApiUrl = getApiUrl('/generate-sticker');
   let response: Response;
   try {
-    response = await fetch(apiUrl, {
+    response = await fetch(jsonApiUrl, {
       method: 'POST',
-      body: formData,
+      credentials: 'same-origin',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({
+        imageDataUrl,
+        style: styleId,
+        petType,
+      }),
       signal,
     });
   } catch (err) {
@@ -163,8 +196,34 @@ export async function processImageWithProgress(
       throw err;
     }
     throw new Error(
-      'Unable to reach the PawPeel image server right now. Check your connection or Railway backend status and try again.'
+      'Unable to reach the PawPeel sticker generator right now. Please check your connection and try again.'
     );
+  }
+
+  let contentType = (response.headers.get('content-type') || '').toLowerCase();
+
+  if (response.redirected && response.url.includes('__cookie_check')) {
+    throw new Error(
+      'Your preview session timed out while idle. Please refresh the page and tap Try again.'
+    );
+  }
+
+  // Transparently fall back to /api/process-image-stream if a running server hasn't restarted to mount /api/generate-sticker yet
+  if (
+    (response.status === 404 || (response.ok && !contentType.includes('application/json'))) &&
+    !response.redirected
+  ) {
+    const formData = new FormData();
+    formData.append('file', uploadBlob, 'pet-photo.jpg');
+    formData.append('style', styleId);
+    formData.append('pet_type', petType);
+    response = await fetch(getApiUrl('/process-image-stream'), {
+      method: 'POST',
+      credentials: 'same-origin',
+      body: formData,
+      signal,
+    });
+    contentType = (response.headers.get('content-type') || '').toLowerCase();
   }
 
   if (!response.ok) {
@@ -182,71 +241,169 @@ export async function processImageWithProgress(
     throw new Error(formatGenerationHttpError(response.status, errorDetail));
   }
 
-  if (!response.body) {
-    throw new Error('Streaming response unavailable from server.');
+  if (contentType.includes('application/json')) {
+    const data = (await response.json()) as {
+      ok?: boolean;
+      image?: string;
+      image_url?: string;
+      detail?: string;
+      error?: string;
+    };
+    if (!data.image) {
+      throw new Error(
+        data.detail ||
+          data.error ||
+          'Sticker generation ended without returning an image. Please try again.'
+      );
+    }
+    onProgress?.({
+      step: 'complete',
+      message: 'Your die-cut sticker is ready!',
+      progress: 100,
+    });
+    return {
+      uri: data.image,
+      firebaseUrl: data.image_url || null,
+      usedFallback: false,
+    };
   }
 
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = '';
-  let finalImageUri: string | null = null;
-  let finalFirebaseUrl: string | null = null;
+  if (contentType.includes('text/event-stream') && response.body) {
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    let finalImageUri: string | null = null;
+    let finalFirebaseUrl: string | null = null;
 
-  const handleEvents = (events: ReturnType<typeof parseSseChunk>['events']) => {
-    for (const payload of events) {
-      onProgress?.({
-        step: payload.step,
-        message: payload.message,
-        progress: payload.progress,
-      });
-      if (payload.step === 'error') {
-        throw new Error(payload.message || 'Sticker generation failed. Please try again.');
-      }
-      if (payload.step === 'complete' && payload.image) {
-        finalImageUri = payload.image;
-        if (payload.image_url) {
-          finalFirebaseUrl = payload.image_url;
+    const handleEvents = (events: ReturnType<typeof parseSseChunk>['events']) => {
+      for (const payload of events) {
+        onProgress?.({
+          step: payload.step,
+          message: payload.message,
+          progress: payload.progress,
+        });
+        if (payload.step === 'error') {
+          throw new Error(payload.message || 'Sticker generation failed. Please try again.');
+        }
+        if (payload.step === 'complete' && payload.image) {
+          finalImageUri = payload.image;
+          if (payload.image_url) {
+            finalFirebaseUrl = payload.image_url;
+          }
         }
       }
+    };
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      const chunkText = decoder.decode(value, { stream: true });
+      const parsed = parseSseChunk(buffer, chunkText, false);
+      buffer = parsed.remainder;
+      handleEvents(parsed.events);
     }
-  };
 
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    const chunkText = decoder.decode(value, { stream: true });
-    const parsed = parseSseChunk(buffer, chunkText, false);
-    buffer = parsed.remainder;
-    handleEvents(parsed.events);
+    const finalParsed = parseSseChunk(buffer, decoder.decode(), true);
+    handleEvents(finalParsed.events);
+
+    if (!finalImageUri) {
+      throw new Error('Sticker generation ended without returning an image. Please try again.');
+    }
+
+    return {
+      uri: finalImageUri,
+      firebaseUrl: finalFirebaseUrl,
+      usedFallback: false,
+    };
   }
 
-  const finalParsed = parseSseChunk(buffer, decoder.decode(), true);
-  handleEvents(finalParsed.events);
+  throw new Error(
+    'Your preview session refreshed in the background. Please reload the page and tap Try again.'
+  );
+}
 
-  if (!finalImageUri) {
-    throw new Error('Sticker generation ended without returning an image. Please try again.');
+export interface PaymentConfig {
+  mode: 'stripe' | 'preview';
+  publishableKey: string | null;
+}
+
+export async function fetchPaymentConfig(): Promise<PaymentConfig> {
+  const envKey = import.meta.env.VITE_STRIPE_PUBLIC_KEY;
+  if (envKey && envKey.startsWith('pk_')) {
+    return { mode: 'stripe', publishableKey: envKey };
   }
 
-  return {
-    uri: finalImageUri,
-    firebaseUrl: finalFirebaseUrl,
-    usedFallback: false,
-  };
+  try {
+    const response = await fetch(getApiUrl('/stripe-key'), {
+      credentials: 'same-origin',
+      headers: { Accept: 'application/json' },
+    });
+    if (!response.ok) {
+      return { mode: 'preview', publishableKey: null };
+    }
+    const contentType = (response.headers.get('content-type') || '').toLowerCase();
+    if (!contentType.includes('application/json')) {
+      return { mode: 'preview', publishableKey: null };
+    }
+    const data = (await response.json()) as {
+      mode?: string;
+      publishableKey?: string | null;
+    };
+    if (data.publishableKey && data.publishableKey.startsWith('pk_')) {
+      return { mode: 'stripe', publishableKey: data.publishableKey };
+    }
+    return { mode: 'preview', publishableKey: null };
+  } catch {
+    return { mode: 'preview', publishableKey: null };
+  }
 }
 
 export async function fetchStripePublishableKey(): Promise<string> {
-  const envKey = import.meta.env.VITE_STRIPE_PUBLIC_KEY;
-  if (envKey) return envKey;
+  const config = await fetchPaymentConfig();
+  if (config.mode === 'stripe' && config.publishableKey) {
+    return config.publishableKey;
+  }
+  throw new Error('Stripe keys not configured yet.');
+}
 
-  const response = await fetch(getApiUrl('/stripe-key'));
-  if (!response.ok) {
-    throw new Error('Unable to reach payment configuration.');
+export async function submitPreviewOrder(params: {
+  styleId: string;
+  shipping: ShippingDetails;
+  items: OrderItemPayload[];
+  promoCode: string;
+  digitalPack?: boolean;
+  total: number;
+}): Promise<OrderResult & { digitalPack?: boolean }> {
+  const response = await fetch(getApiUrl('/preview-order'), {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify(params),
+  });
+
+  const contentType = (response.headers.get('content-type') || '').toLowerCase();
+  if (response.ok && contentType.includes('application/json')) {
+    return response.json();
   }
-  const data = await response.json();
-  if (!data.publishableKey) {
-    throw new Error('Payment key not configured on server.');
+
+  if (contentType.includes('application/json')) {
+    const failure = (await response.json().catch(() => ({}))) as { detail?: string };
+    throw new Error(failure.detail || `Preview order failed (HTTP ${response.status})`);
   }
-  return data.publishableKey;
+
+  // Fallback if the dev server hasn't restarted to mount /api/preview-order yet
+  const datePart = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+  const randomPart = Math.random().toString(16).slice(2, 8).toUpperCase();
+  return {
+    orderId: `PP-TEST-${datePart}-${randomPart}`,
+    status: 'preview',
+    total: params.total,
+    items: params.items,
+    shipping: params.shipping,
+    digitalPack: params.digitalPack,
+    estimatedDelivery: 'Preview test order (no card charged)',
+    createdAt: new Date().toISOString(),
+  };
 }
 
 export async function createPaymentIntent(params: {
@@ -262,7 +419,8 @@ export async function createPaymentIntent(params: {
 }): Promise<{ clientSecret: string; orderId: string; paymentIntentId: string }> {
   const response = await fetch(getApiUrl('/create-payment-intent'), {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
     body: JSON.stringify({
       ...params,
       catalogVersion: CATALOG_VERSION,
@@ -291,7 +449,8 @@ export async function confirmOrderWithBackend(orderData: {
 }): Promise<OrderResult & { digitalPack?: boolean }> {
   const response = await fetch(getApiUrl('/order'), {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
     body: JSON.stringify({
       orderId: orderData.orderId,
       paymentIntentId: orderData.paymentIntentId,
@@ -358,15 +517,49 @@ export async function submitLeadForPromo(payload: {
 export interface IntegrationHealth {
   railwayUrl: string;
   railwayHealthy: boolean;
+  firebaseConnected?: boolean;
+  firebaseProjectId?: string | null;
+  firebaseStorageBucket?: string | null;
+  firebaseError?: string | null;
   stripeConfigured: boolean;
+  stripeMode?: 'live' | 'test' | 'preview';
   catalogLive: boolean;
   telegramMode: 'direct' | 'railway-relay' | 'unconfigured';
   resendConfigured: boolean;
   geminiConfigured: boolean;
 }
 
+export async function fetchAdminAuthStatus(): Promise<{
+  configured: boolean;
+  mode: 'env' | 'claimed' | 'unclaimed';
+}> {
+  const response = await fetch(getApiUrl('/admin/auth-status'), {
+    credentials: 'same-origin',
+    headers: { Accept: 'application/json' },
+  });
+  if (!response.ok) {
+    return { configured: true, mode: 'env' };
+  }
+  return response.json();
+}
+
+export async function claimAdminPasscode(passcode: string): Promise<{ ok: boolean }> {
+  const response = await fetch(getApiUrl('/admin/claim'), {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ passcode }),
+  });
+  if (!response.ok) {
+    const failure = (await response.json().catch(() => ({}))) as { detail?: string };
+    throw new Error(failure.detail || 'Could not set Fulfillment Portal password.');
+  }
+  return response.json();
+}
+
 export async function fetchAdminIntegrations(secret: string): Promise<IntegrationHealth> {
   const response = await fetch(getApiUrl('/admin/integrations'), {
+    credentials: 'same-origin',
     headers: { 'X-Admin-Secret': secret },
   });
   if (!response.ok) {

@@ -27,10 +27,10 @@ test('parseSseChunk handles split frames, CRLF, complete events, and error event
   assert.equal(r2.remainder, '');
 });
 
-test('formatGenerationHttpError formats Railway 502/503/504, 429, and server detail messages cleanly', () => {
+test('formatGenerationHttpError formats 502/503/504, 429, and server detail messages cleanly', () => {
   const err502 = formatGenerationHttpError(502, 'Application failed to respond');
   assert.match(err502, /HTTP 502/);
-  assert.match(err502, /Railway/i);
+  assert.match(err502, /sticker generator/i);
 
   const err429 = formatGenerationHttpError(429, 'Too many image generation requests.');
   assert.equal(err429, 'Too many image generation requests.');

@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
+  AlertTriangle,
   Archive,
   ArrowLeft,
   Bell,
@@ -14,8 +15,10 @@ import {
 } from 'lucide-react';
 import { API_BASE_URL } from '../services/apiConfig';
 import {
+  claimAdminPasscode,
   downloadAdminArtwork,
   fetchAdminArtworkBlob,
+  fetchAdminAuthStatus,
   fetchAdminIntegrations,
   sendTestTelegramNotification,
   type IntegrationHealth,
@@ -64,6 +67,8 @@ const ORDER_STATUSES = ['pending', 'printing', 'shipped', 'delivered'];
 export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBack }) => {
   // Keep admin secret strictly in React memory (never persisted to localStorage/sessionStorage)
   const [secret, setSecret] = useState('');
+  const [confirmSecret, setConfirmSecret] = useState('');
+  const [authMode, setAuthMode] = useState<'loading' | 'env' | 'claimed' | 'unclaimed'>('loading');
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [authError, setAuthError] = useState('');
   const [isVerifying, setIsVerifying] = useState(false);
@@ -81,12 +86,27 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBack }) => {
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [printingId, setPrintingId] = useState<string | null>(null);
 
+  useEffect(() => {
+    let cancelled = false;
+    fetchAdminAuthStatus()
+      .then((res) => {
+        if (!cancelled) setAuthMode(res.mode);
+      })
+      .catch(() => {
+        if (!cancelled) setAuthMode('env');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const fetchOrders = async (adminKey: string) => {
     setIsLoadingOrders(true);
     setActionError(null);
     try {
       const [ordersResp, integrationStatus] = await Promise.all([
         fetch(`${API_BASE_URL}/admin/orders`, {
+          credentials: 'same-origin',
           headers: { 'X-Admin-Secret': adminKey },
         }),
         fetchAdminIntegrations(adminKey).catch(() => null),
@@ -104,6 +124,30 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBack }) => {
     }
   };
 
+  const handleClaimPassword = async () => {
+    const trimmed = secret.trim();
+    if (trimmed.length < 8) {
+      setAuthError('Choose a password with at least 8 characters.');
+      return;
+    }
+    if (trimmed !== confirmSecret.trim()) {
+      setAuthError('Passwords do not match.');
+      return;
+    }
+    setIsVerifying(true);
+    setAuthError('');
+    try {
+      await claimAdminPasscode(trimmed);
+      setAuthMode('claimed');
+      setIsAuthenticated(true);
+      await fetchOrders(trimmed);
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Could not set admin password.');
+    } finally {
+      setIsVerifying(false);
+    }
+  };
+
   const verifySecret = async (candidate: string) => {
     if (!candidate.trim()) return;
     setIsVerifying(true);
@@ -111,11 +155,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBack }) => {
     try {
       const response = await fetch(`${API_BASE_URL}/admin/verify`, {
         method: 'POST',
+        credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ secret: candidate }),
       });
       if (!response.ok) {
-        setAuthError('Invalid admin key.');
+        const failure = (await response.json().catch(() => ({}))) as { detail?: string };
+        setAuthError(failure.detail || 'Invalid admin key.');
         setIsAuthenticated(false);
         return;
       }
@@ -255,42 +301,73 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBack }) => {
   };
 
   if (!isAuthenticated) {
+    const isSetupMode = authMode === 'unclaimed';
     return (
-      <main className="max-w-md mx-auto px-4 py-20">
-        <div className="bg-white border border-stone-200 rounded-2xl p-8 space-y-5">
-          <div className="w-11 h-11 rounded-xl bg-stone-100 text-stone-800 flex items-center justify-center">
+      <main className="max-w-md mx-auto px-4 py-16 sm:py-20">
+        <div className="bg-white border-2 border-[#1F1815] shadow-[5px_5px_0_0_#1F1815] rounded-2xl p-6 sm:p-8 space-y-5">
+          <div className="w-11 h-11 rounded-xl bg-[#FFC83D] border-2 border-[#1F1815] text-[#1F1815] flex items-center justify-center">
             <Lock className="w-5 h-5" />
           </div>
           <div>
-            <h1 className="font-display text-2xl font-bold text-stone-900">Fulfillment portal</h1>
+            <h1 className="font-display text-2xl font-bold text-stone-900">
+              {isSetupMode ? 'Set Fulfillment Portal password' : 'Fulfillment portal'}
+            </h1>
             <p className="text-sm text-stone-600 mt-1">
-              Enter your PawPeel admin key to manage print orders, tracking, and Telegram alerts.
+              {authMode === 'loading'
+                ? 'Checking fulfillment portal access...'
+                : isSetupMode
+                  ? 'Create a password to unlock your PawPeel order dashboard (or set ADMIN_SECRET in Settings > Secrets anytime).'
+                  : 'Enter your PawPeel admin key to manage print orders, tracking, and Telegram alerts.'}
             </p>
           </div>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              void verifySecret(secret);
-            }}
-            className="space-y-4"
-          >
-            <input
-              type="password"
-              value={secret}
-              onChange={(e) => setSecret(e.target.value)}
-              placeholder="Admin secret key"
-              aria-label="Admin secret key"
-              className="w-full px-3.5 py-2.5 text-sm border border-stone-300 rounded-lg focus:outline-none focus:border-stone-900"
-            />
-            {authError && <p className="text-xs font-medium text-red-600">{authError}</p>}
-            <button
-              type="submit"
-              disabled={isVerifying}
-              className="w-full py-2.5 px-4 text-sm font-semibold text-white bg-[#18181B] hover:bg-stone-800 rounded-lg transition-colors inline-flex items-center justify-center gap-2"
+          {authMode !== 'loading' && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (isSetupMode) {
+                  void handleClaimPassword();
+                } else {
+                  void verifySecret(secret);
+                }
+              }}
+              className="space-y-3.5"
             >
-              {isVerifying ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Sign in'}
-            </button>
-          </form>
+              <input
+                type="password"
+                value={secret}
+                onChange={(e) => setSecret(e.target.value)}
+                placeholder={isSetupMode ? 'New admin password (min 8 chars)' : 'Admin secret key'}
+                aria-label={isSetupMode ? 'New admin password' : 'Admin secret key'}
+                autoComplete={isSetupMode ? 'new-password' : 'current-password'}
+                className="w-full px-3.5 py-2.5 text-base sm:text-sm border border-stone-300 rounded-xl focus:outline-none focus:border-[#1F1815] min-h-[44px]"
+              />
+              {isSetupMode && (
+                <input
+                  type="password"
+                  value={confirmSecret}
+                  onChange={(e) => setConfirmSecret(e.target.value)}
+                  placeholder="Confirm admin password"
+                  aria-label="Confirm admin password"
+                  autoComplete="new-password"
+                  className="w-full px-3.5 py-2.5 text-base sm:text-sm border border-stone-300 rounded-xl focus:outline-none focus:border-[#1F1815] min-h-[44px]"
+                />
+              )}
+              {authError && <p className="text-xs font-medium text-red-600">{authError}</p>}
+              <button
+                type="submit"
+                disabled={isVerifying}
+                className="w-full py-3 px-4 text-sm font-semibold text-white bg-[#18181B] hover:bg-stone-800 rounded-xl transition-colors inline-flex items-center justify-center gap-2 min-h-[46px]"
+              >
+                {isVerifying ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : isSetupMode ? (
+                  'Create password & open portal'
+                ) : (
+                  'Sign in'
+                )}
+              </button>
+            </form>
+          )}
           <button
             type="button"
             onClick={onBack}
@@ -370,30 +447,52 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBack }) => {
 
       {/* Connected Services Overview */}
       {health && (
-        <div className="bg-white border border-stone-200 rounded-2xl px-5 py-4 flex flex-wrap items-center justify-between gap-4 text-xs">
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-stone-700">
-            <span>
-              <strong className="text-stone-900">Backend:</strong>{' '}
-              {health.railwayHealthy ? 'Connected' : 'Unreachable'}
-            </span>
-            <span>
-              <strong className="text-stone-900">Telegram:</strong>{' '}
-              {health.telegramMode === 'direct'
-                ? 'Direct Bot API'
-                : health.telegramMode === 'railway-relay'
-                  ? 'Connected via Railway'
-                  : 'Not configured'}
-            </span>
-            <span>
-              <strong className="text-stone-900">Stripe:</strong>{' '}
-              {health.stripeConfigured ? 'Live' : 'Unavailable'}
-            </span>
-            <span>
-              <strong className="text-stone-900">Resend & Gemini:</strong>{' '}
-              {health.resendConfigured && health.geminiConfigured ? 'Ready' : 'Check env'}
-            </span>
+        <div className="space-y-3">
+          <div className="bg-white border border-stone-200 rounded-2xl px-5 py-4 flex flex-wrap items-center justify-between gap-4 text-xs">
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-stone-700">
+              <span>
+                <strong className="text-stone-900">Firebase:</strong>{' '}
+                {health.firebaseConnected ? (
+                  <span className="text-emerald-700 font-semibold">
+                    Connected ({health.firebaseProjectId})
+                  </span>
+                ) : (
+                  <span className="text-amber-700 font-semibold">Key refresh needed</span>
+                )}
+              </span>
+              <span>
+                <strong className="text-stone-900">Stripe:</strong>{' '}
+                {health.stripeMode === 'live'
+                  ? 'Live'
+                  : health.stripeMode === 'test'
+                    ? 'Test mode'
+                    : 'Preview mode'}
+              </span>
+              <span>
+                <strong className="text-stone-900">Telegram:</strong>{' '}
+                {health.telegramMode === 'direct' ? 'Connected' : 'Not configured'}
+              </span>
+              <span>
+                <strong className="text-stone-900">Resend Email:</strong>{' '}
+                {health.resendConfigured ? 'Connected' : 'Not configured'}
+              </span>
+              <span>
+                <strong className="text-stone-900">Gemini:</strong>{' '}
+                {health.geminiConfigured ? 'Ready' : 'Check secret'}
+              </span>
+            </div>
+            <span className="font-mono text-stone-500 truncate max-w-xs">{health.railwayUrl}</span>
           </div>
-          <span className="font-mono text-stone-500 truncate max-w-xs">{health.railwayUrl}</span>
+
+          {!health.firebaseConnected && health.firebaseError && (
+            <div className="text-xs font-medium text-amber-900 bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 flex items-start gap-2.5">
+              <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+              <div className="space-y-1">
+                <p className="font-bold">Firebase database &amp; storage key needs refresh</p>
+                <p className="text-amber-800 leading-relaxed">{health.firebaseError}</p>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
