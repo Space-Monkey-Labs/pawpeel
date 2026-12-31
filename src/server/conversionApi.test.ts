@@ -6,6 +6,9 @@ import {
   buildTikTokEventPayload,
   extractClientIp,
   hashForCapi,
+  sanitizeCheckoutEventId,
+  sendMetaCapiEvent,
+  sendTikTokServerEvent,
 } from './conversionApi.ts';
 
 test('hashForCapi normalizes whitespace and casing before SHA-256 hashing', () => {
@@ -109,7 +112,77 @@ test('buildTikTokEventPayload maps Purchase to CompletePayment with hashed email
   assert.equal(payload.data[0].properties.value, 36.99);
 });
 
-test('extractClientIp returns first forwarded IP and strips IPv4-mapped IPv6 prefix', () => {
+test('extractClientIp uses rightmost public forwarded IP (spoof-resistant) and strips IPv4-mapped prefix', () => {
   assert.equal(extractClientIp('203.0.113.10, 10.0.0.1', '::ffff:127.0.0.1'), '203.0.113.10');
+  // Caller-spoofed first entry must not win over the proxy-appended client IP.
+  assert.equal(extractClientIp('198.51.100.99, 203.0.113.10', undefined), '203.0.113.10');
   assert.equal(extractClientIp(undefined, '::ffff:192.0.2.55'), '192.0.2.55');
+  assert.equal(extractClientIp('10.0.0.1, 192.168.1.5', '::ffff:192.0.2.55'), '192.0.2.55');
+});
+
+test('sanitizeCheckoutEventId accepts shared checkout IDs and rejects junk', () => {
+  assert.equal(sanitizeCheckoutEventId('ic_123e4567-e89b-12d3-a456'), 'ic_123e4567-e89b-12d3-a456');
+  assert.equal(sanitizeCheckoutEventId('  ic_abcdefgh  '), 'ic_abcdefgh');
+  assert.equal(sanitizeCheckoutEventId('short'), undefined);
+  assert.equal(sanitizeCheckoutEventId('bad id with spaces!!'), undefined);
+  assert.equal(sanitizeCheckoutEventId(42), undefined);
+  assert.equal(sanitizeCheckoutEventId(undefined), undefined);
+});
+
+const baseInput = {
+  eventName: 'InitiateCheckout' as const,
+  eventId: 'ic_shared-session-123',
+  value: 21.24,
+  currency: 'USD',
+  contentIds: ['tactical'],
+  numItems: 2,
+  user: { email: 'buyer@example.com', eventSourceUrl: 'https://pawpeel.com/checkout' },
+};
+
+test('sendMetaCapiEvent sends token via Authorization header, not URL, with timeout signal', async () => {
+  process.env.META_CAPI_ACCESS_TOKEN = 'test-meta-token';
+  process.env.META_PIXEL_ID = '1234567890';
+  let seenUrl = '';
+  let seenInit: RequestInit | undefined;
+  const fakeFetch = (async (url: string, init: RequestInit) => {
+    seenUrl = String(url);
+    seenInit = init;
+    return new Response('{}', { status: 200 });
+  }) as typeof fetch;
+  const result = await sendMetaCapiEvent(baseInput, fakeFetch);
+  assert.equal(result.ok, true);
+  assert.ok(!seenUrl.includes('access_token'));
+  assert.ok(!seenUrl.includes('test-meta-token'));
+  const headers = seenInit?.headers as Record<string, string>;
+  assert.equal(headers.Authorization, 'Bearer test-meta-token');
+  assert.ok(seenInit?.signal instanceof AbortSignal);
+  const body = JSON.parse(String(seenInit?.body));
+  assert.equal(body.data[0].event_id, 'ic_shared-session-123');
+  delete process.env.META_CAPI_ACCESS_TOKEN;
+  delete process.env.META_PIXEL_ID;
+});
+
+test('sendTikTokServerEvent treats HTTP 200 with non-zero code as failure', async () => {
+  process.env.TIKTOK_EVENTS_ACCESS_TOKEN = 'test-tiktok-token';
+  process.env.TIKTOK_PIXEL_ID = 'TESTPIXEL';
+  const fakeFetch = (async () =>
+    new Response(JSON.stringify({ code: 40001, message: 'invalid event' }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    })) as typeof fetch;
+  const result = await sendTikTokServerEvent(baseInput, fakeFetch);
+  assert.equal(result.ok, false);
+  assert.equal(result.code, 40001);
+  assert.equal(result.status, 200);
+
+  const okFetch = (async () =>
+    new Response(JSON.stringify({ code: 0, message: 'OK' }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    })) as typeof fetch;
+  const ok = await sendTikTokServerEvent(baseInput, okFetch);
+  assert.equal(ok.ok, true);
+  assert.equal(ok.code, 0);
+  delete process.env.TIKTOK_EVENTS_ACCESS_TOKEN;
+  delete process.env.TIKTOK_PIXEL_ID;
 });

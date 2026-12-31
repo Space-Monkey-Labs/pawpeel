@@ -1,6 +1,35 @@
 import type { PersistedOrderRecord } from './firebaseService.ts';
 import { SIZES } from '../utils/catalog.ts';
 
+export const NOTIFICATION_FETCH_TIMEOUT_MS = 5000;
+// Existing public contact address (Footer/support pages) — also the sender.
+export const PAWPEEL_CONTACT_EMAIL = 'official@updates.pawpeel.com';
+
+export function maskEmail(email: string): string {
+  const raw = String(email || '').trim().toLowerCase();
+  const at = raw.indexOf('@');
+  if (at <= 0) return '***';
+  return `${raw[0]}***@${raw.slice(at + 1)}`;
+}
+
+export function logEmailOutcome(
+  template: 'order-confirmation' | 'order-shipped' | 'preview-recovery',
+  referenceId: string,
+  ok: boolean,
+  status?: number
+): void {
+  // Template/reference/status only — never recipient PII or tokens.
+  const line = JSON.stringify({
+    scope: 'pawpeel-email',
+    template,
+    referenceId,
+    ok,
+    ...(status ? { status } : {}),
+  });
+  if (ok) console.info(line);
+  else console.warn(line);
+}
+
 function escapeHtml(input: string): string {
   return String(input || '')
     .replace(/&/g, '&amp;')
@@ -52,6 +81,7 @@ export async function sendTelegramMessage(text: string): Promise<{ ok: boolean; 
         chat_id: chatId,
         text,
       }),
+      signal: AbortSignal.timeout(NOTIFICATION_FETCH_TIMEOUT_MS),
     });
     if (!resp.ok) {
       const detail = await resp.text().catch(() => `HTTP ${resp.status}`);
@@ -70,9 +100,12 @@ async function sendResendEmail(params: {
   to: string;
   subject: string;
   html: string;
+  template: 'order-confirmation' | 'order-shipped' | 'preview-recovery';
+  referenceId: string;
 }): Promise<boolean> {
   const apiKey = (process.env.RESEND_API_KEY || '').trim();
   if (!apiKey || apiKey === 'YOUR_RESEND_API_KEY_HERE' || !params.to) {
+    logEmailOutcome(params.template, params.referenceId, false);
     return false;
   }
 
@@ -84,19 +117,27 @@ async function sendResendEmail(params: {
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        from: 'PawPeel <official@updates.pawpeel.com>',
+        from: `PawPeel <${PAWPEEL_CONTACT_EMAIL}>`,
+        reply_to: PAWPEEL_CONTACT_EMAIL,
         to: params.to,
         subject: params.subject,
         html: params.html,
       }),
+      signal: AbortSignal.timeout(NOTIFICATION_FETCH_TIMEOUT_MS),
     });
+    logEmailOutcome(params.template, params.referenceId, resp.ok, resp.status);
     return resp.ok;
   } catch {
+    logEmailOutcome(params.template, params.referenceId, false);
     return false;
   }
 }
 
-export async function sendNewOrderNotifications(order: PersistedOrderRecord): Promise<void> {
+export async function sendNewOrderNotifications(
+  order: PersistedOrderRecord
+): Promise<{ emailSent: boolean; telegramSent: boolean }> {
+  let telegramSent = false;
+  let emailSent = false;
   const ship = order.shipping || {};
   const fullName = ship.fullName || 'Customer';
   const firstName = fullName.split(' ')[0] || 'there';
@@ -127,7 +168,9 @@ export async function sendNewOrderNotifications(order: PersistedOrderRecord): Pr
     if (order.referralSource) lines.push(`Referral: @${order.referralSource}`);
     if (order.promoCode) lines.push(`Promo Code: ${order.promoCode}`);
     lines.push(`Total: $${Number(order.total || 0).toFixed(2)}`);
-    void sendTelegramMessage(lines.join('\n')).catch(() => {});
+    telegramSent = await sendTelegramMessage(lines.join('\n'))
+      .then((r) => r.ok)
+      .catch(() => false);
   }
 
   if (isResendConfigured() && email) {
@@ -166,12 +209,15 @@ export async function sendNewOrderNotifications(order: PersistedOrderRecord): Pr
       </div>
     `;
 
-    void sendResendEmail({
+    emailSent = await sendResendEmail({
       to: email,
       subject: `Your PawPeel Order Confirmed! (${order.orderId})`,
       html,
-    }).catch(() => {});
+      template: 'order-confirmation',
+      referenceId: order.orderId,
+    }).catch(() => false);
   }
+  return { emailSent, telegramSent };
 }
 
 export async function sendOrderShippedEmail(order: PersistedOrderRecord): Promise<boolean> {
@@ -189,9 +235,18 @@ export async function sendOrderShippedEmail(order: PersistedOrderRecord): Promis
     .map((line) => escapeHtml(line))
     .join('<br>');
 
-  const trackingHtml = order.trackingNumber
-    ? `<p style="font-size: 14px; font-weight: bold;">Tracking Reference: <code>${escapeHtml(order.trackingNumber)}</code></p>`
-    : '';
+  const trackingParts: string[] = [];
+  if (order.trackingNumber) {
+    trackingParts.push(
+      `<p style="font-size: 14px; font-weight: bold;">Tracking Reference: <code>${escapeHtml(order.trackingNumber)}</code></p>`
+    );
+  }
+  if (order.trackingUrl && /^https:\/\//i.test(order.trackingUrl)) {
+    trackingParts.push(
+      `<p style="font-size: 14px;"><a href="${escapeHtml(order.trackingUrl)}" style="color: #EF6D55; font-weight: 900;">Track your shipment &rarr;</a></p>`
+    );
+  }
+  const trackingHtml = trackingParts.join('');
 
   const html = `
     <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; background-color: #FFFBE6; color: #121212;">
@@ -222,6 +277,8 @@ export async function sendOrderShippedEmail(order: PersistedOrderRecord): Promis
     to: email,
     subject: `Your PawPeel Order Has Shipped! (${order.orderId})`,
     html,
+    template: 'order-shipped',
+    referenceId: order.orderId,
   });
 }
 
@@ -231,8 +288,12 @@ export async function sendPreviewRecoveryEmail(params: {
   styleId: string;
   promoCode: string;
   artworkUrl?: string | null;
+  leadId?: string;
 }): Promise<boolean> {
-  if (!isResendConfigured() || !params.email) return false;
+  if (!isResendConfigured() || !params.email) {
+    logEmailOutcome('preview-recovery', params.leadId || 'lead', false);
+    return false;
+  }
 
   const safePromo = escapeHtml(params.promoCode || 'SAVE15');
   const safeStyle = escapeHtml(params.styleId || 'tactical');
@@ -281,6 +342,8 @@ export async function sendPreviewRecoveryEmail(params: {
       ? `Your custom PawPeel sticker preview + 15% off (${params.promoCode || 'SAVE15'})`
       : `Your 15% off PawPeel sticker code (${params.promoCode || 'SAVE15'})`,
     html,
+    template: 'preview-recovery',
+    referenceId: params.leadId || 'lead',
   });
 }
 

@@ -27,6 +27,8 @@ export interface PersistedOrderRecord {
   trackingReference?: string | null;
   trackingNumber?: string | null;
   trackingUrl?: string | null;
+  shippedEmailSentAt?: string | null;
+  shippedEmailTrackingKey?: string | null;
   artworkApproved?: boolean;
   imageUrl?: string | null;
   promoCode?: string | null;

@@ -33,6 +33,7 @@ import {
 import {
   isResendConfigured,
   isTelegramConfigured,
+  maskEmail,
   sendNewOrderNotifications,
   sendOrderShippedEmail,
   sendPreviewRecoveryEmail,
@@ -41,6 +42,7 @@ import {
 import {
   extractClientIp,
   isMetaCapiConfigured,
+  sanitizeCheckoutEventId,
   isTikTokEventsConfigured,
   trackServerInitiateCheckout,
   trackServerLead,
@@ -474,6 +476,11 @@ function summarizeOrders(orders: PersistedOrderRecord[]) {
   };
 }
 
+
+function shippedEmailTrackingKey(order: PersistedOrderRecord): string {
+  return String(order.trackingUrl || order.trackingNumber || order.trackingReference || '');
+}
+
 export function createApiApp(): express.Express {
   const app = express();
 
@@ -744,8 +751,9 @@ export function createApiApp(): express.Express {
     const leadId = generateOrderId('LEAD');
     const promoCode = 'SAVE15';
 
-    // Persist lead to Firestore non-blocking
-    void saveLeadInFirestore({
+    // Persist lead to Firestore; awaited (bounded by Firestore fetch) so the
+    // response can honestly report leadSaved instead of fire-and-forget.
+    const leadSaved = await saveLeadInFirestore({
       leadId,
       email,
       petType,
@@ -755,7 +763,12 @@ export function createApiApp(): express.Express {
       artworkUrl: safeArtworkUrl,
       sourceUrl: eventSourceUrl || null,
       createdAt: new Date().toISOString(),
-    }).catch(() => {});
+    }).catch(() => false);
+    if (!leadSaved) {
+      console.warn(
+        JSON.stringify({ scope: 'pawpeel-lead', leadId, ok: false, step: 'firestore-save' })
+      );
+    }
 
     // Send branded preview + SAVE15 recovery email via Resend
     const emailSent = await sendPreviewRecoveryEmail({
@@ -764,6 +777,7 @@ export function createApiApp(): express.Express {
       styleId,
       promoCode,
       artworkUrl: safeArtworkUrl,
+      leadId,
     }).catch(() => false);
 
     // Notify studio owner via Telegram
@@ -771,7 +785,8 @@ export function createApiApp(): express.Express {
       void sendTelegramMessage(
         [
           'New PawPeel Promo Lead',
-          `Email: ${email}`,
+          `Email: ${maskEmail(email)}`,
+          `Lead saved: ${leadSaved ? 'Yes' : 'No'} (${leadId})`,
           `Pet: ${petType}`,
           `Style: ${styleId}`,
           `Pack viewed: ${sheets} sheet(s)`,
@@ -798,7 +813,7 @@ export function createApiApp(): express.Express {
       },
     }).catch(() => {});
 
-    res.json({ ok: true, promoCode, emailSent });
+    res.json({ ok: true, promoCode, emailSent, leadSaved });
   });
 
   // Contact form -> Direct Telegram alert when configured
@@ -816,6 +831,9 @@ export function createApiApp(): express.Express {
       if (context) lines.push(`Context: ${context}`);
       lines.push('', `Message:\n${message}`);
       const tg = await sendTelegramMessage(lines.join('\n'));
+      if (!tg.ok) {
+        console.warn(JSON.stringify({ scope: 'pawpeel-contact', ok: false, delivery: 'telegram' }));
+      }
       if (tg.ok) {
         res.json({ ok: true, delivery: 'telegram' });
         return;
@@ -946,9 +964,11 @@ export function createApiApp(): express.Express {
         return;
       }
 
-      // Fire server-side InitiateCheckout to Meta CAPI & TikTok Events API
+      // Fire server-side InitiateCheckout to Meta CAPI & TikTok Events API.
+      // Shared checkout-session event ID dedupes against the browser event.
       void trackServerInitiateCheckout({
         orderId,
+        eventId: sanitizeCheckoutEventId(req.body?.checkoutEventId),
         value: Number((pricing.totalCents / 100).toFixed(2)),
         styleId,
         sheetCount: pricing.totalSheets,
@@ -1233,10 +1253,28 @@ export function createApiApp(): express.Express {
       if (existingFs) {
         const oldStatus = existingFs.status || 'pending';
         await updateOrderInFirestore(orderId, { status: nextStatus });
+        let shippedEmailSent: boolean | undefined;
         if (nextStatus === 'shipped' && oldStatus !== 'shipped') {
-          await sendOrderShippedEmail({ ...existingFs, status: nextStatus });
+          shippedEmailSent = await sendOrderShippedEmail({ ...existingFs, status: nextStatus });
+          if (shippedEmailSent) {
+            await updateOrderInFirestore(orderId, {
+              shippedEmailSentAt: new Date().toISOString(),
+              shippedEmailTrackingKey: shippedEmailTrackingKey(existingFs),
+            }).catch(() => null);
+          }
         }
-        res.json({ success: true, message: `Order status updated to ${nextStatus}` });
+        res.json({
+          success: true,
+          message: `Order status updated to ${nextStatus}`,
+          ...(shippedEmailSent !== undefined
+            ? {
+                shippedEmailSent,
+                ...(shippedEmailSent
+                  ? {}
+                  : { warning: 'Status updated, but the shipped email failed to send.' }),
+              }
+            : {}),
+        });
         return;
       }
 
@@ -1248,10 +1286,26 @@ export function createApiApp(): express.Express {
       }
       const oldStatus = mem.status || 'pending';
       mem.status = nextStatus;
+      let shippedEmailSent: boolean | undefined;
       if (nextStatus === 'shipped' && oldStatus !== 'shipped') {
-        await sendOrderShippedEmail(mem);
+        shippedEmailSent = await sendOrderShippedEmail(mem);
+        if (shippedEmailSent) {
+          mem.shippedEmailSentAt = new Date().toISOString();
+          mem.shippedEmailTrackingKey = shippedEmailTrackingKey(mem);
+        }
       }
-      res.json({ success: true, message: `Order status updated to ${nextStatus}` });
+      res.json({
+        success: true,
+        message: `Order status updated to ${nextStatus}`,
+        ...(shippedEmailSent !== undefined
+          ? {
+              shippedEmailSent,
+              ...(shippedEmailSent
+                ? {}
+                : { warning: 'Status updated, but the shipped email failed to send.' }),
+            }
+          : {}),
+      });
     } catch (err) {
       res.status(500).json({
         detail: err instanceof Error ? err.message : 'Error updating order status.',
@@ -1280,6 +1334,11 @@ export function createApiApp(): express.Express {
     }
 
     try {
+      const existingFs = await getOrderFromFirestore(orderId);
+      if (existingFs === null) {
+        res.status(404).json({ detail: 'Order not found.' });
+        return;
+      }
       const updatedFs = await updateOrderInFirestore(
         orderId,
         {
@@ -1295,8 +1354,44 @@ export function createApiApp(): express.Express {
         res.status(404).json({ detail: 'Order not found.' });
         return;
       }
-      if (updatedFs === true) {
-        res.json({ success: true });
+      if (updatedFs === true && existingFs) {
+        // Tracking added after the order was marked shipped: send one updated
+        // shipped email if no shipped email carrying tracking went out yet.
+        const newKey = trackingUrl || reference || '';
+        const alreadyEmailedWithTracking = Boolean(
+          existingFs.shippedEmailSentAt && existingFs.shippedEmailTrackingKey
+        );
+        const trackingChanged = shippedEmailTrackingKey(existingFs) !== newKey;
+        let shippedEmailSent: boolean | undefined;
+        if (
+          existingFs.status === 'shipped' &&
+          newKey &&
+          trackingChanged &&
+          !alreadyEmailedWithTracking
+        ) {
+          shippedEmailSent = await sendOrderShippedEmail({
+            ...existingFs,
+            trackingNumber: reference || null,
+            trackingUrl: trackingUrl || null,
+          });
+          if (shippedEmailSent) {
+            await updateOrderInFirestore(orderId, {
+              shippedEmailSentAt: new Date().toISOString(),
+              shippedEmailTrackingKey: newKey,
+            }).catch(() => null);
+          }
+        }
+        res.json({
+          success: true,
+          ...(shippedEmailSent !== undefined
+            ? {
+                shippedEmailSent,
+                ...(shippedEmailSent
+                  ? {}
+                  : { warning: 'Tracking saved, but the shipped email failed to send.' }),
+              }
+            : {}),
+        });
         return;
       }
 
@@ -1305,11 +1400,39 @@ export function createApiApp(): express.Express {
         res.status(404).json({ detail: 'Order not found.' });
         return;
       }
+      const prevKey = shippedEmailTrackingKey(mem);
+      const alreadyEmailedWithTracking = Boolean(
+        mem.shippedEmailSentAt && mem.shippedEmailTrackingKey
+      );
       mem.trackingProvider = 'Letter-Track';
       mem.trackingReference = reference || null;
       mem.trackingNumber = reference || null;
       mem.trackingUrl = trackingUrl || null;
-      res.json({ success: true });
+      const newKey = trackingUrl || reference || '';
+      let shippedEmailSent: boolean | undefined;
+      if (
+        mem.status === 'shipped' &&
+        newKey &&
+        prevKey !== newKey &&
+        !alreadyEmailedWithTracking
+      ) {
+        shippedEmailSent = await sendOrderShippedEmail(mem);
+        if (shippedEmailSent) {
+          mem.shippedEmailSentAt = new Date().toISOString();
+          mem.shippedEmailTrackingKey = newKey;
+        }
+      }
+      res.json({
+        success: true,
+        ...(shippedEmailSent !== undefined
+          ? {
+              shippedEmailSent,
+              ...(shippedEmailSent
+                ? {}
+                : { warning: 'Tracking saved, but the shipped email failed to send.' }),
+            }
+          : {}),
+      });
     } catch (err) {
       res.status(500).json({
         detail: err instanceof Error ? err.message : 'Unable to save tracking details.',

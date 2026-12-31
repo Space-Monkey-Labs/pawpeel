@@ -420,6 +420,7 @@ export async function createPaymentIntent(params: {
   fbc?: string;
   ttclid?: string;
   eventSourceUrl?: string;
+  checkoutEventId?: string;
 }): Promise<{ clientSecret: string; orderId: string; paymentIntentId: string }> {
   const response = await fetch(getApiUrl('/create-payment-intent'), {
     method: 'POST',
@@ -510,7 +511,7 @@ export async function submitLeadForPromo(payload: {
   fbc?: string;
   ttclid?: string;
   eventSourceUrl?: string;
-}): Promise<{ ok: boolean; promoCode: string; emailSent?: boolean }> {
+}): Promise<{ ok: boolean; promoCode: string; emailSent?: boolean; leadSaved?: boolean }> {
   const response = await fetch(getApiUrl('/notify/lead'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
