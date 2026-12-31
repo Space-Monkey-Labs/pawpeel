@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import express from 'express';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,6 +11,21 @@ const PORT = Number(process.env.PORT || 3000);
 
 async function startServer() {
   const app = createApiApp();
+
+  // Explicitly serve Stripe's Apple Pay domain verification file without enabling general dotfile access
+  app.get('/.well-known/apple-developer-merchantid-domain-association', (_req, res) => {
+    const candidates = [
+      path.join(__dirname, 'dist', '.well-known', 'apple-developer-merchantid-domain-association'),
+      path.join(__dirname, 'public', '.well-known', 'apple-developer-merchantid-domain-association'),
+    ];
+    const filePath = candidates.find((p) => fs.existsSync(p));
+    if (!filePath) {
+      res.status(404).send('Not found');
+      return;
+    }
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.sendFile(filePath);
+  });
 
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
