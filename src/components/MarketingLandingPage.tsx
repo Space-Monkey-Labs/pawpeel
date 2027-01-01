@@ -158,7 +158,7 @@ export const MarketingLandingPage: React.FC<MarketingLandingPageProps> = ({
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 pt-1 text-xs font-semibold text-[#6A5D55]">
               <span className="inline-flex items-center gap-1">
                 <Check className="w-3.5 h-3.5 text-emerald-700" />
-                Free preview in 20 sec
+                Confirm style &amp; generate free
               </span>
               <span className="inline-flex items-center gap-1">
                 <Truck className="w-3.5 h-3.5 text-emerald-700" />

@@ -15,7 +15,7 @@ import heroStudioImg from '../assets/images/hero_pet_stickers_studio_17985325115
 const HERO_STUDIO_IMAGE = heroStudioImg;
 
 interface LandingPageProps {
-  onStartWithPhoto: (photoDataUrl: string, petType: PetType, styleId?: string) => void;
+  onStartWithPhoto: (photoDataUrl: string, petType: PetType, styleId?: string | null) => void;
   onStartWithStyle: (styleId: string) => void;
   onTrySample: () => void;
   onOpenStudio: () => void;
@@ -29,12 +29,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [petType, setPetType] = useState<PetType>('dog');
-  const [starterStyleId, setStarterStyleId] = useState<string>('kawaii');
   const [isDragging, setIsDragging] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
-
-  const selectedStarterStyle =
-    STICKER_STYLES.find((s) => s.id === starterStyleId) || STICKER_STYLES[0];
 
   const handleFile = (file: File) => {
     setUploadError(null);
@@ -49,7 +45,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === 'string') {
-        onStartWithPhoto(reader.result, petType, starterStyleId);
+        onStartWithPhoto(reader.result, petType, null);
       }
     };
     reader.readAsDataURL(file);
@@ -94,9 +90,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
             {/* Instant Above-the-Fold Image-to-Sticker Card */}
             <div className="sticker-card rounded-2xl sm:rounded-3xl p-4 sm:p-6">
-              <div className="flex items-center justify-between gap-2 mb-3 sm:mb-3.5">
+              <div className="flex items-center justify-between gap-2 mb-3.5 sm:mb-4">
                 <span className="font-display text-sm sm:text-base font-bold text-[#1F1815]">
-                  1. Pick pet &amp; starter style
+                  1. Upload your pet’s photo
                 </span>
                 <div
                   role="group"
@@ -120,40 +116,6 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 </div>
               </div>
 
-              {/* Starter Style Horizontal Swipe Strip with subtle right-edge fade */}
-              <div className="relative mb-3">
-                <div className="flex items-center gap-2 overflow-x-auto snap-x snap-mandatory no-scrollbar pr-6 pb-1">
-                  {STICKER_STYLES.map((st) => {
-                    const active = starterStyleId === st.id;
-                    return (
-                      <button
-                        key={st.id}
-                        type="button"
-                        onClick={() => setStarterStyleId(st.id)}
-                        aria-pressed={active}
-                        className={`snap-start inline-flex items-center gap-1.5 pl-2 pr-3 py-1.5 rounded-xl border-2 text-xs font-bold transition-all whitespace-nowrap shrink-0 min-h-[40px] sm:min-h-[38px] ${
-                          active
-                            ? 'border-[#1F1815] bg-[#FFC83D] text-[#1F1815] shadow-[2px_2px_0_0_#1F1815]'
-                            : 'border-[#1F1815]/15 bg-[#FFFBF0] text-[#4A403A] hover:border-[#1F1815]/50'
-                        }`}
-                      >
-                        <img
-                          src={st.previewImage}
-                          alt=""
-                          referrerPolicy="no-referrer"
-                          className="w-6 h-6 object-contain sticker-drop-sm shrink-0"
-                        />
-                        {st.name}
-                      </button>
-                    );
-                  })}
-                </div>
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-y-0 right-0 w-7 bg-gradient-to-l from-white to-transparent"
-                />
-              </div>
-
               <div
                 onDragOver={(e) => {
                   e.preventDefault();
@@ -170,7 +132,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     fileInputRef.current?.click();
                   }
                 }}
-                className={`border-2 border-dashed rounded-2xl px-4 py-5 sm:px-5 sm:py-6 text-center transition-colors cursor-pointer active:scale-[0.99] ${
+                className={`border-2 border-dashed rounded-2xl px-4 py-6 sm:px-5 sm:py-7 text-center transition-colors cursor-pointer active:scale-[0.99] ${
                   isDragging
                     ? 'border-[#EF6D55] bg-[#EF6D55]/10'
                     : 'border-[#1F1815]/35 hover:border-[#EF6D55] bg-[#FFFBF0]'
@@ -184,9 +146,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   Tap to upload your {petType}’s photo
                 </p>
                 <p className="text-xs font-medium text-[#6A5D55] mt-1">
-                  Free preview in{' '}
-                  <span className="font-bold text-[#1F1815]">{selectedStarterStyle.name}</span> ·
-                  Camera roll or take a photo
+                  Next, pick from 7 illustrated styles &amp; click generate when you’re ready
                 </p>
                 <input
                   ref={fileInputRef}

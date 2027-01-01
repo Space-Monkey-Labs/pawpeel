@@ -41,7 +41,7 @@ const INITIAL_STUDIO: StudioState = {
   originalPhoto: null,
   isSampleMode: false,
   petType: 'dog',
-  selectedStyleId: 'tactical',
+  selectedStyleId: null,
   generatedByStyle: {},
   sizeId: 'medium',
   sheets: 2, // Default to Pet Lover 2-sheet pack ($24.99 · Most popular · Free shipping)
@@ -75,7 +75,6 @@ function getInitialStudio(initialRoute: ResolvedRoute): StudioState {
 export default function App() {
   const [route, setRoute] = useState<ResolvedRoute>(() => getInitialRoute());
   const [studio, setStudio] = useState<StudioState>(() => getInitialStudio(getInitialRoute()));
-  const [autoGenerateOnStudio, setAutoGenerateOnStudio] = useState(false);
   const [promoBanner, setPromoBanner] = useState<string | null>(null);
   const [showContactModal, setShowContactModal] = useState(false);
 
@@ -148,7 +147,7 @@ export default function App() {
   const handleStartWithPhoto = (
     photoDataUrl: string,
     petType: PetType,
-    styleId = 'tactical',
+    styleId: string | null = null,
     sheets?: SheetCount
   ) => {
     trackPhotoUploaded(petType);
@@ -161,11 +160,10 @@ export default function App() {
       ...(sheets ? { sheets } : {}),
       generatedByStyle: {},
     }));
-    setAutoGenerateOnStudio(true);
     navigate('studio');
   };
 
-  const handleStartWithStyle = (styleId: string) => {
+  const handleStartWithStyle = (styleId: string | null) => {
     setStudio((prev) => ({
       ...prev,
       selectedStyleId: styleId,
@@ -244,8 +242,6 @@ export default function App() {
           <StickerStudio
             studio={studio}
             setStudio={setStudio}
-            autoGenerateOnMount={autoGenerateOnStudio}
-            onConsumedAutoGenerate={() => setAutoGenerateOnStudio(false)}
             onProceedToCheckout={() => navigate('checkout')}
           />
         )}
@@ -260,11 +256,11 @@ export default function App() {
         )}
 
         {route.kind === 'core' && route.page === 'howItWorks' && (
-          <HowItWorksPage onStartStudio={(styleId) => handleStartWithStyle(styleId || 'tactical')} />
+          <HowItWorksPage onStartStudio={(styleId) => handleStartWithStyle(styleId || null)} />
         )}
 
         {route.kind === 'core' && route.page === 'gallery' && (
-          <GalleryPage onStartStudio={(styleId) => handleStartWithStyle(styleId || 'tactical')} />
+          <GalleryPage onStartStudio={(styleId) => handleStartWithStyle(styleId || null)} />
         )}
 
         {route.kind === 'core' && route.page === 'support' && (
