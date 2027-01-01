@@ -2,6 +2,7 @@ import {
   BUNDLES,
   DIGITAL_PACK_CENTS,
   SIZES,
+  STRIPE_MIN_CHARGE_CENTS,
   getPromoDiscountRate,
   type SheetCount,
 } from './catalog.ts';
@@ -22,7 +23,11 @@ export interface ServerShippingDetails {
   country?: string;
 }
 
-const VALID_SIZE_LABELS = new Set<string>(SIZES.map((s) => s.size));
+export interface ServerPromoOverride {
+  fixedTotalCents: number;
+}
+
+const VALID_SIZE_LABELS = new Set<string>(SIZES.flatMap((s) => [s.size, s.id]));
 const EXTRA_SHEET_CENTS = 925; // Matches 4-sheet bundle per-sheet rate ($9.25) for custom quantities
 
 export function validateOrderItems(rawItems: unknown): ServerOrderItem[] {
@@ -62,6 +67,7 @@ export function calculateAuthoritativeOrderCents(params: {
   items: ServerOrderItem[];
   promoCode?: string;
   digitalPack?: boolean;
+  promoOverride?: ServerPromoOverride | null;
 }): {
   totalSheets: number;
   totalStickers: number;
@@ -87,10 +93,27 @@ export function calculateAuthoritativeOrderCents(params: {
     subtotalCents = BUNDLES[2].cents + Math.max(0, totalSheets - 4) * EXTRA_SHEET_CENTS;
   }
 
-  const discountRate = getPromoDiscountRate(params.promoCode || '');
-  const discountCents = Math.round(subtotalCents * discountRate);
   const digitalPackCents = params.digitalPack ? DIGITAL_PACK_CENTS : 0;
-  const totalCents = Math.max(50, subtotalCents - discountCents + digitalPackCents);
+  let discountCents: number;
+  let totalCents: number;
+
+  if (params.promoOverride) {
+    const preDiscountCents = subtotalCents + digitalPackCents;
+    const targetCents = Math.max(
+      STRIPE_MIN_CHARGE_CENTS,
+      Math.round(Number(params.promoOverride.fixedTotalCents) || STRIPE_MIN_CHARGE_CENTS)
+    );
+    totalCents = Math.min(preDiscountCents, targetCents);
+    discountCents = Math.max(0, preDiscountCents - totalCents);
+  } else {
+    const discountRate = getPromoDiscountRate(params.promoCode || '');
+    const discountPct = Math.round(discountRate * 100);
+    discountCents = Math.floor((subtotalCents * discountPct + 50) / 100);
+    totalCents = Math.max(
+      STRIPE_MIN_CHARGE_CENTS,
+      subtotalCents - discountCents + digitalPackCents
+    );
+  }
 
   return {
     totalSheets,

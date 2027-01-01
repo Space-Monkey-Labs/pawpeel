@@ -3,7 +3,7 @@ import type { Request, Response } from 'express';
 import crypto from 'node:crypto';
 import multer from 'multer';
 import { GoogleGenAI } from '@google/genai';
-import { CATALOG_VERSION } from '../utils/catalog.ts';
+import { CATALOG_VERSION, getPromoDiscountRate } from '../utils/catalog.ts';
 import {
   STYLE_LABELS,
   buildStickerPrompt,
@@ -23,8 +23,10 @@ import {
   isValidFirestoreDocId,
   listOrdersFromFirestore,
   loadClaimedAdminHash,
+  loadLiveTestPromoConfig,
   saveClaimedAdminHashOnce,
   saveLeadInFirestore,
+  saveLiveTestPromoConfig,
   updateOrderInFirestore,
   uploadStickerToFirebaseStorage,
   type AdminAuthHashDoc,
@@ -57,6 +59,17 @@ import {
   verifyScryptPasscode,
   verifyStripeWebhookSignature,
 } from './adminSecurity.ts';
+import {
+  applyLiveTestPromoUse,
+  clampTestPromoCents,
+  generateLiveTestPromoCode,
+  isValidTestPromoCode,
+  matchLiveTestPromoCode,
+  normalizeTestPromoCode,
+  resolveEffectiveLiveTestPromo,
+  type EffectiveLiveTestPromo,
+  type LiveTestPromoDoc,
+} from './liveTestPromo.ts';
 
 function getStripeConfig(): {
   publishableKey: string;
@@ -102,6 +115,42 @@ function recordSessionOrder(record: PersistedOrderRecord): void {
 // Admin authentication: env ADMIN_SECRET takes precedence; otherwise one-time claimed scrypt hash
 let claimedAdminHashMemory: AdminAuthHashDoc | null = null;
 let loadedClaimedHashFromFirestore = false;
+
+// Live payment test discount code: env LIVE_TEST_PROMO_CODE takes precedence; otherwise admin-managed Firestore/memory config
+let liveTestPromoMemory: LiveTestPromoDoc | null = null;
+let loadedLiveTestPromoFromFirestore = false;
+
+async function getStoredLiveTestPromo(): Promise<LiveTestPromoDoc | null> {
+  if (!loadedLiveTestPromoFromFirestore) {
+    loadedLiveTestPromoFromFirestore = true;
+    const persisted = await loadLiveTestPromoConfig();
+    if (persisted) {
+      liveTestPromoMemory = persisted;
+    }
+  }
+  return liveTestPromoMemory;
+}
+
+async function getEffectiveLiveTestPromo(): Promise<EffectiveLiveTestPromo> {
+  const stored = await getStoredLiveTestPromo();
+  return resolveEffectiveLiveTestPromo({
+    envCode: process.env.LIVE_TEST_PROMO_CODE,
+    envCents: process.env.LIVE_TEST_PROMO_CENTS,
+    storedConfig: stored,
+  });
+}
+
+async function recordLiveTestPromoConsumption(promoCode: string | null | undefined): Promise<void> {
+  if (!promoCode) return;
+  const effective = await getEffectiveLiveTestPromo();
+  const matched = matchLiveTestPromoCode(promoCode, effective);
+  if (!matched.matched || matched.source !== 'admin') return;
+  const stored = await getStoredLiveTestPromo();
+  if (!stored) return;
+  const updated = applyLiveTestPromoUse(stored);
+  liveTestPromoMemory = updated;
+  await saveLiveTestPromoConfig(updated).catch(() => false);
+}
 
 async function getClaimedAdminHash(): Promise<AdminAuthHashDoc | null> {
   if (claimedAdminHashMemory) return claimedAdminHashMemory;
@@ -418,6 +467,28 @@ function isLeadRateLimited(ipKey: string): boolean {
   return false;
 }
 
+// Sliding-window IP rate limiter for promo validation (20 requests / 10 min per IP)
+const PROMO_RATE_WINDOW_MS = 10 * 60 * 1000;
+const PROMO_RATE_MAX_REQUESTS = 20;
+const promoRateBuckets = new Map<string, number[]>();
+
+function isPromoRateLimited(ipKey: string): boolean {
+  const now = Date.now();
+  const key = ipKey || 'unknown';
+  const prev = (promoRateBuckets.get(key) || []).filter((ts) => now - ts < PROMO_RATE_WINDOW_MS);
+  if (prev.length >= PROMO_RATE_MAX_REQUESTS) {
+    promoRateBuckets.set(key, prev);
+    return true;
+  }
+  prev.push(now);
+  if (promoRateBuckets.size > 1000) {
+    const oldest = promoRateBuckets.keys().next().value;
+    if (oldest) promoRateBuckets.delete(oldest);
+  }
+  promoRateBuckets.set(key, prev);
+  return false;
+}
+
 async function fulfillPaidOrder(
   order: PersistedOrderRecord,
   conversionContext?: Partial<ConversionUserContext>
@@ -447,6 +518,7 @@ async function fulfillPaidOrder(
   }
 
   if (!duplicate) {
+    await recordLiveTestPromoConsumption(order.promoCode).catch(() => {});
     await sendNewOrderNotifications(order);
     void trackServerPurchase(order, conversionContext).catch(() => {});
   }
@@ -842,6 +914,52 @@ export function createApiApp(): express.Express {
     res.json({ ok: true, delivery: 'studio-inbox' });
   });
 
+  // Server-authoritative promo validation (supports public 15% promos + private live-test code without exposing it in client code)
+  app.post('/api/promo/validate', async (req, res) => {
+    const clientIp = extractClientIp(req.headers['x-forwarded-for'], req.socket?.remoteAddress);
+    if (isPromoRateLimited(clientIp || 'local')) {
+      res.status(429).json({
+        valid: false,
+        detail: 'Too many promo checks. Please wait a few minutes and try again.',
+      });
+      return;
+    }
+
+    const cleaned = normalizeTestPromoCode(req.body?.code);
+    res.setHeader('Cache-Control', 'no-store');
+    if (!cleaned || cleaned.length > 32) {
+      res.json({ valid: false });
+      return;
+    }
+
+    const publicRate = getPromoDiscountRate(cleaned);
+    if (publicRate > 0) {
+      res.json({
+        valid: true,
+        code: cleaned,
+        kind: 'percent',
+        discountRate: publicRate,
+        label: '15% off sheets',
+      });
+      return;
+    }
+
+    const effective = await getEffectiveLiveTestPromo();
+    const matched = matchLiveTestPromoCode(cleaned, effective);
+    if (matched.matched && matched.fixedTotalCents) {
+      res.json({
+        valid: true,
+        code: matched.code,
+        kind: 'fixed_total',
+        fixedTotalCents: matched.fixedTotalCents,
+        label: matched.label || 'Live payment test discount',
+      });
+      return;
+    }
+
+    res.json({ valid: false });
+  });
+
   // Stripe Payment & Order Routes
   app.get('/api/stripe-key', (_req, res) => {
     const stripe = getStripeConfig();
@@ -891,10 +1009,24 @@ export function createApiApp(): express.Express {
       };
       const utmDataStr = Object.keys(mergedUtm).length > 0 ? JSON.stringify(mergedUtm).slice(0, 450) : '';
 
+      const effectiveTestPromo = await getEffectiveLiveTestPromo();
+      const matchedTestPromo = matchLiveTestPromoCode(promoCode, effectiveTestPromo);
+
+      if (promoCode && getPromoDiscountRate(promoCode) === 0 && !matchedTestPromo.matched) {
+        res.status(400).json({
+          detail: 'This promo code is no longer active. Remove it or enter a valid code to continue.',
+        });
+        return;
+      }
+
       const pricing = calculateAuthoritativeOrderCents({
         items,
         promoCode,
         digitalPack,
+        promoOverride:
+          matchedTestPromo.matched && matchedTestPromo.fixedTotalCents
+            ? { fixedTotalCents: matchedTestPromo.fixedTotalCents }
+            : null,
       });
 
       const orderId = generateOrderId('ORD');
@@ -1079,7 +1211,7 @@ export function createApiApp(): express.Express {
   });
 
   // Preview-mode test order route (strictly disabled once live Stripe keys are configured)
-  app.post('/api/preview-order', (req, res) => {
+  app.post('/api/preview-order', async (req, res) => {
     const stripe = getStripeConfig();
     if (stripe.configured) {
       res.status(403).json({
@@ -1093,7 +1225,23 @@ export function createApiApp(): express.Express {
       const shipping = validateShippingDetails(req.body?.shipping);
       const promoCode = String(req.body?.promoCode || '').trim().toUpperCase().slice(0, 32);
       const digitalPack = Boolean(req.body?.digitalPack);
-      const pricing = calculateAuthoritativeOrderCents({ items, promoCode, digitalPack });
+      const effectiveTestPromo = await getEffectiveLiveTestPromo();
+      const matchedTestPromo = matchLiveTestPromoCode(promoCode, effectiveTestPromo);
+      if (promoCode && getPromoDiscountRate(promoCode) === 0 && !matchedTestPromo.matched) {
+        res.status(400).json({
+          detail: 'This promo code is no longer active. Remove it or enter a valid code to continue.',
+        });
+        return;
+      }
+      const pricing = calculateAuthoritativeOrderCents({
+        items,
+        promoCode,
+        digitalPack,
+        promoOverride:
+          matchedTestPromo.matched && matchedTestPromo.fixedTotalCents
+            ? { fixedTotalCents: matchedTestPromo.fixedTotalCents }
+            : null,
+      });
       const orderId = generateOrderId('PP-TEST');
       const createdAt = new Date().toISOString();
 
@@ -1523,6 +1671,81 @@ export function createApiApp(): express.Express {
       return;
     }
     res.json({ ok: true, delivery: 'Telegram Bot API' });
+  });
+
+  app.get('/api/admin/live-test-promo', async (req, res) => {
+    if (!(await requireAdmin(req, res))) return;
+    const effective = await getEffectiveLiveTestPromo();
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(effective);
+  });
+
+  app.post('/api/admin/live-test-promo', async (req, res) => {
+    if (!(await requireAdmin(req, res))) return;
+    const envCode = normalizeTestPromoCode(process.env.LIVE_TEST_PROMO_CODE);
+    if (envCode && isValidTestPromoCode(envCode)) {
+      res.status(409).json({
+        detail:
+          'LIVE_TEST_PROMO_CODE is currently set in Settings > Secrets and overrides dashboard changes. Remove or edit that secret to manage it here.',
+      });
+      return;
+    }
+
+    const action = String(req.body?.action || 'save').trim().toLowerCase();
+    const existing = await getStoredLiveTestPromo();
+
+    if (action === 'disable') {
+      if (existing) {
+        const disabledDoc: LiveTestPromoDoc = {
+          ...existing,
+          enabled: false,
+          updatedAt: new Date().toISOString(),
+        };
+        liveTestPromoMemory = disabledDoc;
+        await saveLiveTestPromoConfig(disabledDoc).catch(() => false);
+      }
+      const effective = await getEffectiveLiveTestPromo();
+      res.json(effective);
+      return;
+    }
+
+    const requestedCode =
+      action === 'generate'
+        ? generateLiveTestPromoCode()
+        : normalizeTestPromoCode(req.body?.code || existing?.code || generateLiveTestPromoCode());
+
+    if (!isValidTestPromoCode(requestedCode)) {
+      res.status(400).json({
+        detail:
+          'Choose a unique test code (4–32 letters, numbers, dashes, or underscores, different from public 15% promo codes).',
+      });
+      return;
+    }
+
+    const targetCents = clampTestPromoCents(
+      req.body?.targetCents ?? existing?.targetCents ?? 50
+    );
+    const enabled = req.body?.enabled !== undefined ? Boolean(req.body.enabled) : true;
+    const autoDisableAfterUse =
+      req.body?.autoDisableAfterUse !== undefined
+        ? Boolean(req.body.autoDisableAfterUse)
+        : existing?.autoDisableAfterUse ?? true;
+
+    const nextDoc: LiveTestPromoDoc = {
+      enabled,
+      code: requestedCode,
+      targetCents,
+      autoDisableAfterUse,
+      useCount: existing && existing.code === requestedCode ? existing.useCount : 0,
+      updatedAt: new Date().toISOString(),
+    };
+
+    liveTestPromoMemory = nextDoc;
+    loadedLiveTestPromoFromFirestore = true;
+    await saveLiveTestPromoConfig(nextDoc).catch(() => false);
+
+    const effective = await getEffectiveLiveTestPromo();
+    res.json(effective);
   });
 
   app.post('/api/admin/download-artwork', async (req, res) => {

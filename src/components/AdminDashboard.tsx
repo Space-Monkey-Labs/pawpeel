@@ -4,12 +4,15 @@ import {
   Archive,
   ArrowLeft,
   Bell,
+  Check,
   CheckCircle2,
+  Copy,
   Download,
   Loader2,
   Lock,
   Printer,
   RefreshCw,
+  Tag,
   Trash2,
   Truck,
 } from 'lucide-react';
@@ -20,7 +23,10 @@ import {
   fetchAdminArtworkBlob,
   fetchAdminAuthStatus,
   fetchAdminIntegrations,
+  fetchAdminLiveTestPromo,
   sendTestTelegramNotification,
+  updateAdminLiveTestPromo,
+  type AdminLiveTestPromoStatus,
   type IntegrationHealth,
 } from '../services/api';
 import { generatePrintReadySheet } from '../utils/printSheet';
@@ -81,6 +87,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBack }) => {
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const [health, setHealth] = useState<IntegrationHealth | null>(null);
+  const [liveTestPromo, setLiveTestPromo] = useState<AdminLiveTestPromoStatus | null>(null);
+  const [promoCodeDraft, setPromoCodeDraft] = useState('');
+  const [promoAutoDisable, setPromoAutoDisable] = useState(true);
+  const [isSavingPromo, setIsSavingPromo] = useState(false);
+  const [copiedTestCode, setCopiedTestCode] = useState(false);
   const [isSendingTest, setIsSendingTest] = useState(false);
   const [testNotice, setTestNotice] = useState<string | null>(null);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
@@ -100,22 +111,34 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBack }) => {
     };
   }, []);
 
+  const syncPromoState = (status: AdminLiveTestPromoStatus) => {
+    setLiveTestPromo(status);
+    if (status.code) {
+      setPromoCodeDraft(status.code);
+    }
+    setPromoAutoDisable(status.autoDisableAfterUse);
+  };
+
   const fetchOrders = async (adminKey: string) => {
     setIsLoadingOrders(true);
     setActionError(null);
     try {
-      const [ordersResp, integrationStatus] = await Promise.all([
+      const [ordersResp, integrationStatus, promoStatus] = await Promise.all([
         fetch(`${API_BASE_URL}/admin/orders`, {
           credentials: 'same-origin',
           headers: { 'X-Admin-Secret': adminKey },
         }),
         fetchAdminIntegrations(adminKey).catch(() => null),
+        fetchAdminLiveTestPromo(adminKey).catch(() => null),
       ]);
       if (!ordersResp.ok) throw new Error(`Failed to fetch orders (${ordersResp.status})`);
       const data = await ordersResp.json();
       setOrders(Array.isArray(data.orders) ? data.orders : Array.isArray(data) ? data : []);
       if (integrationStatus) {
         setHealth(integrationStatus);
+      }
+      if (promoStatus) {
+        syncPromoState(promoStatus);
       }
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'Unable to load orders.');
@@ -185,6 +208,35 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBack }) => {
       setActionError(err instanceof Error ? err.message : 'Telegram test failed.');
     } finally {
       setIsSendingTest(false);
+    }
+  };
+
+  const handleLiveTestPromoAction = async (
+    action: 'generate' | 'save' | 'disable',
+    overrideAutoDisable?: boolean
+  ) => {
+    setIsSavingPromo(true);
+    setTestNotice(null);
+    setActionError(null);
+    try {
+      const next = await updateAdminLiveTestPromo(secret, {
+        action,
+        ...(action === 'save' ? { code: promoCodeDraft.trim().toUpperCase(), enabled: true } : {}),
+        targetCents: 50,
+        autoDisableAfterUse: overrideAutoDisable ?? promoAutoDisable,
+      });
+      syncPromoState(next);
+      if (action === 'disable') {
+        setTestNotice('Live payment test discount code disabled.');
+      } else if (next.code) {
+        setTestNotice(
+          `Live payment test code ${next.code} is active — sets checkout total to $${(next.targetCents / 100).toFixed(2)}.`
+        );
+      }
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Could not update test discount code.');
+    } finally {
+      setIsSavingPromo(false);
     }
   };
 
@@ -510,6 +562,168 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBack }) => {
             </div>
           )}
         </div>
+      )}
+
+      {/* Live Payment Test Discount Code ($0.50 Stripe Minimum) */}
+      {liveTestPromo && (
+        <section className="bg-white border border-stone-200 rounded-2xl p-5 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start gap-3">
+              <div className="w-9 h-9 rounded-xl bg-[#FFF3CD] border border-amber-300 text-[#1F1815] flex items-center justify-center shrink-0">
+                <Tag className="w-4 h-4" />
+              </div>
+              <div>
+                <h2 className="font-display text-base font-bold text-stone-900">
+                  Live payment test code (${(liveTestPromo.targetCents / 100).toFixed(2)} checkout)
+                </h2>
+                <p className="text-xs text-stone-600 mt-0.5 leading-relaxed">
+                  Drops any checkout total (sheets + optional digital pack) to{' '}
+                  <strong className="text-stone-900">$0.50</strong> — the lowest live USD charge
+                  Stripe allows. Kept strictly server-side and never listed in the storefront.
+                </p>
+              </div>
+            </div>
+
+            <span
+              className={`inline-flex items-center self-start sm:self-center px-2.5 py-1 rounded-md text-xs font-bold whitespace-nowrap ${
+                liveTestPromo.enabled
+                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                  : 'bg-stone-100 text-stone-600 border border-stone-200'
+              }`}
+            >
+              {liveTestPromo.enabled
+                ? liveTestPromo.source === 'env'
+                  ? 'Active (Secret)'
+                  : 'Active'
+                : 'Disabled'}
+            </span>
+          </div>
+
+          {liveTestPromo.source === 'env' ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#FAFAF8] border border-stone-200 px-4 py-3 text-xs">
+              <div className="flex items-center gap-2.5">
+                <span className="text-stone-600">Secret code:</span>
+                <code className="font-mono font-bold text-sm text-stone-900">
+                  {liveTestPromo.code}
+                </code>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!liveTestPromo.code) return;
+                    navigator.clipboard?.writeText(liveTestPromo.code);
+                    setCopiedTestCode(true);
+                    setTimeout(() => setCopiedTestCode(false), 2000);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-white border border-stone-300 hover:border-stone-500 rounded-lg text-stone-800"
+                >
+                  {copiedTestCode ? (
+                    <>
+                      <Check className="w-3.5 h-3.5 text-emerald-600" />
+                      Copied
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3.5 h-3.5" />
+                      Copy code
+                    </>
+                  )}
+                </button>
+                <span className="text-stone-500">
+                  Managed via <code className="font-mono">LIVE_TEST_PROMO_CODE</code>
+                </span>
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void handleLiveTestPromoAction('save');
+                }}
+                className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5"
+              >
+                <input
+                  type="text"
+                  value={promoCodeDraft}
+                  onChange={(e) => setPromoCodeDraft(e.target.value.toUpperCase())}
+                  placeholder="Enter custom code or click Generate"
+                  aria-label="Live payment test discount code"
+                  maxLength={32}
+                  className="flex-1 px-3.5 py-2 text-sm font-mono uppercase bg-[#FAFAF8] border border-stone-300 rounded-xl focus:outline-none focus:border-[#1F1815] min-h-[40px]"
+                />
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={isSavingPromo}
+                    onClick={() => void handleLiveTestPromoAction('generate')}
+                    className="px-3.5 py-2 text-xs font-bold text-[#1F1815] bg-[#FFC83D] hover:bg-[#f5bc2c] border border-[#1F1815] rounded-xl transition-colors disabled:opacity-60 min-h-[40px] whitespace-nowrap"
+                  >
+                    Generate $0.50 code
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isSavingPromo || !promoCodeDraft.trim()}
+                    className="px-3.5 py-2 text-xs font-semibold text-white bg-[#18181B] hover:bg-stone-800 rounded-xl transition-colors disabled:opacity-50 min-h-[40px] whitespace-nowrap"
+                  >
+                    {liveTestPromo.enabled ? 'Save & keep active' : 'Save & enable'}
+                  </button>
+                  {liveTestPromo.enabled && liveTestPromo.code && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard?.writeText(liveTestPromo.code || '');
+                          setCopiedTestCode(true);
+                          setTimeout(() => setCopiedTestCode(false), 2000);
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold bg-white border border-stone-300 hover:border-stone-500 rounded-xl text-stone-800 min-h-[40px]"
+                      >
+                        {copiedTestCode ? (
+                          <>
+                            <Check className="w-3.5 h-3.5 text-emerald-600" />
+                            Copied
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-3.5 h-3.5" />
+                            Copy
+                          </>
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isSavingPromo}
+                        onClick={() => void handleLiveTestPromoAction('disable')}
+                        className="px-3 py-2 text-xs font-semibold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 rounded-xl transition-colors disabled:opacity-60 min-h-[40px]"
+                      >
+                        Disable
+                      </button>
+                    </>
+                  )}
+                </div>
+              </form>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-stone-600">
+                <label className="inline-flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={promoAutoDisable}
+                    onChange={(e) => setPromoAutoDisable(e.target.checked)}
+                    className="h-4 w-4 accent-[#18181B] rounded"
+                  />
+                  <span>Auto-disable automatically after 1 paid test order</span>
+                </label>
+                {liveTestPromo.code && (
+                  <span className="tabular-nums text-stone-500">
+                    Paid test uses: {liveTestPromo.useCount}
+                  </span>
+                )}
+              </div>
+            </div>
+          )}
+        </section>
       )}
 
       {testNotice && (

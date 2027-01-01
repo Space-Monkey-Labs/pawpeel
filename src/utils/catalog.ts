@@ -231,7 +231,16 @@ export const CUSTOMER_REVIEWS: CustomerReview[] = [
   },
 ];
 
+export const STRIPE_MIN_CHARGE_CENTS = 50;
+
 export const VALID_PROMO_CODES = ['SAVE15', 'INFLUENCER15', 'WELCOME15', 'PAW15', 'IG15'] as const;
+
+export interface PromoOverride {
+  code: string;
+  kind: 'fixed_total';
+  fixedTotalCents: number;
+  label?: string;
+}
 
 export function getPromoDiscountRate(code: string): number {
   const normalized = (code || '').trim().toUpperCase();
@@ -300,7 +309,8 @@ export function quoteSheets(
   sheets: SheetCount,
   promoCode = '',
   includeDigitalPack = false,
-  mixSizes = false
+  mixSizes = false,
+  promoOverride: PromoOverride | null = null
 ): SheetQuote {
   const size = SIZES.find((s) => s.id === sizeId) || SIZES[1];
   const bundle = BUNDLES.find((b) => b.sheets === sheets) || BUNDLES[1];
@@ -311,15 +321,35 @@ export function quoteSheets(
     mixSizes
   );
 
-  const rate = getPromoDiscountRate(promoCode);
+  const normalizedPromo = (promoCode || '').trim().toUpperCase();
   const subtotalCents = bundle.cents;
   const digitalPackCents = includeDigitalPack ? DIGITAL_PACK_CENTS : 0;
-  // Matches backend/pricing.py integer rounding on sheet subtotal
-  const discountPct = Math.round(rate * 100);
-  const discountCents = Math.floor((subtotalCents * discountPct + 50) / 100);
   // Free U.S. shipping on every order
   const shippingCents = 0;
-  const totalCents = subtotalCents - discountCents + digitalPackCents + shippingCents;
+
+  let discountCents: number;
+  let totalCents: number;
+
+  if (
+    promoOverride &&
+    promoOverride.kind === 'fixed_total' &&
+    normalizedPromo &&
+    promoOverride.code.trim().toUpperCase() === normalizedPromo
+  ) {
+    const preDiscountCents = subtotalCents + digitalPackCents + shippingCents;
+    const targetCents = Math.max(
+      STRIPE_MIN_CHARGE_CENTS,
+      Math.round(Number(promoOverride.fixedTotalCents) || STRIPE_MIN_CHARGE_CENTS)
+    );
+    totalCents = Math.min(preDiscountCents, targetCents);
+    discountCents = Math.max(0, preDiscountCents - totalCents);
+  } else {
+    const rate = getPromoDiscountRate(normalizedPromo);
+    // Matches backend/pricing.py integer rounding on sheet subtotal
+    const discountPct = Math.round(rate * 100);
+    discountCents = Math.floor((subtotalCents * discountPct + 50) / 100);
+    totalCents = subtotalCents - discountCents + digitalPackCents + shippingCents;
+  }
 
   return {
     size,

@@ -783,6 +783,71 @@ export async function saveClaimedAdminHashOnce(doc: AdminAuthHashDoc): Promise<b
   }
 }
 
+// --- Persisted Live Payment Test Promo Config (_pawpeel_system/live_test_promo) ---
+
+export interface PersistedLiveTestPromoDoc {
+  enabled: boolean;
+  code: string;
+  targetCents: number;
+  autoDisableAfterUse: boolean;
+  useCount: number;
+  updatedAt: string;
+}
+
+export async function loadLiveTestPromoConfig(): Promise<PersistedLiveTestPromoDoc | null> {
+  const auth = await getAccessToken();
+  if (!auth) return null;
+
+  try {
+    const resp = await fetch(
+      firestoreDocUrl(auth.projectId, '_pawpeel_system', 'live_test_promo'),
+      {
+        headers: { Authorization: `Bearer ${auth.token}` },
+      }
+    );
+    if (!resp.ok) return null;
+    const doc = (await resp.json()) as { fields?: Record<string, FirestoreValue> };
+    const obj = docFieldsToObject(doc.fields);
+    if (typeof obj.code === 'string' && obj.code.trim()) {
+      return {
+        enabled: Boolean(obj.enabled),
+        code: obj.code.trim().toUpperCase(),
+        targetCents: Math.max(50, Math.round(Number(obj.targetCents) || 50)),
+        autoDisableAfterUse: obj.autoDisableAfterUse !== false,
+        useCount: Math.max(0, Math.round(Number(obj.useCount) || 0)),
+        updatedAt: String(obj.updatedAt || ''),
+      };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export async function saveLiveTestPromoConfig(
+  doc: PersistedLiveTestPromoDoc
+): Promise<boolean> {
+  const auth = await getAccessToken();
+  if (!auth) return false;
+
+  try {
+    const url = firestoreDocUrl(auth.projectId, '_pawpeel_system', 'live_test_promo');
+    const resp = await fetch(url, {
+      method: 'PATCH',
+      headers: {
+        Authorization: `Bearer ${auth.token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        fields: objectToDocFields(doc as unknown as Record<string, unknown>, ['updatedAt']),
+      }),
+    });
+    return resp.ok;
+  } catch {
+    return false;
+  }
+}
+
 // --- Firestore Leads Collection (Preview Recovery & Promo Captures) ---
 
 export interface PersistedLeadRecord {

@@ -31,6 +31,40 @@ test('validateOrderItems rejects invalid sizes, zero quantities, and excessive q
 
   const valid = validateOrderItems([{ size: '3"', quantity: 2 }]);
   assert.deepEqual(valid, [{ size: '3"', quantity: 2 }]);
+
+  const validById = validateOrderItems([
+    { size: 'medium', quantity: 1 },
+    { size: 'small', quantity: 1 },
+  ]);
+  assert.deepEqual(validById, [
+    { size: 'medium', quantity: 1 },
+    { size: 'small', quantity: 1 },
+  ]);
+});
+
+test('calculateAuthoritativeOrderCents applies server promoOverride down to Stripe $0.50 floor', () => {
+  const liveTest = calculateAuthoritativeOrderCents({
+    items: [
+      { size: 'medium', quantity: 1 },
+      { size: 'small', quantity: 1 },
+    ],
+    promoCode: 'LIVE50-ABC123',
+    digitalPack: true,
+    promoOverride: { fixedTotalCents: 50 },
+  });
+  assert.equal(liveTest.subtotalCents, 2499);
+  assert.equal(liveTest.digitalPackCents, 399);
+  assert.equal(liveTest.totalCents, 50);
+  assert.equal(liveTest.discountCents, 2499 + 399 - 50);
+
+  const clampedFloor = calculateAuthoritativeOrderCents({
+    items: [{ size: 'large', quantity: 1 }],
+    promoCode: 'LIVE50-ABC123',
+    digitalPack: false,
+    promoOverride: { fixedTotalCents: 5 },
+  });
+  assert.equal(clampedFloor.totalCents, 50);
+  assert.equal(clampedFloor.discountCents, 1699 - 50);
 });
 
 test('validateShippingDetails enforces required U.S. fields cleanly', () => {

@@ -15,7 +15,12 @@ import {
 import { ContactModal } from './components/ContactModal';
 import { AdminDashboard } from './components/AdminDashboard';
 import { initUrlTracking, trackPhotoUploaded } from './utils/tracking';
-import { STICKER_STYLES, type PetType, type SheetCount } from './utils/catalog';
+import {
+  STICKER_STYLES,
+  getPromoDiscountRate,
+  type PetType,
+  type SheetCount,
+} from './utils/catalog';
 import {
   CORE_SEO_PAGES,
   getCanonicalPathForCorePage,
@@ -43,6 +48,7 @@ const INITIAL_STUDIO: StudioState = {
   mixSizes: true,
   includeDigitalPack: false,
   promoCode: '',
+  promoOverride: null,
 };
 
 function getInitialStudio(initialRoute: ResolvedRoute): StudioState {
@@ -199,7 +205,8 @@ export default function App() {
   const handleStartNewOrder = () => {
     setStudio((prev) => ({
       ...INITIAL_STUDIO,
-      promoCode: prev.promoCode,
+      promoCode: getPromoDiscountRate(prev.promoCode) > 0 ? prev.promoCode : '',
+      promoOverride: null,
     }));
     navigate('studio');
   };

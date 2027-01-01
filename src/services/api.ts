@@ -594,6 +594,94 @@ export async function sendTestTelegramNotification(
   return response.json();
 }
 
+export interface PromoValidationResult {
+  valid: boolean;
+  code?: string;
+  kind?: 'percent' | 'fixed_total';
+  discountRate?: number;
+  fixedTotalCents?: number;
+  label?: string;
+  detail?: string;
+}
+
+export async function validatePromoCode(code: string): Promise<PromoValidationResult> {
+  const response = await fetch(getApiUrl('/promo/validate'), {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ code }),
+  });
+
+  if (response.status === 429) {
+    const failure = (await response.json().catch(() => ({}))) as { detail?: string };
+    return {
+      valid: false,
+      detail: failure.detail || 'Too many promo checks. Please wait a few minutes.',
+    };
+  }
+
+  if (!response.ok) {
+    return { valid: false };
+  }
+
+  const contentType = (response.headers.get('content-type') || '').toLowerCase();
+  if (!contentType.includes('application/json')) {
+    return { valid: false };
+  }
+  return response.json();
+}
+
+export interface AdminLiveTestPromoStatus {
+  source: 'env' | 'admin' | 'none';
+  enabled: boolean;
+  code: string | null;
+  targetCents: number;
+  autoDisableAfterUse: boolean;
+  useCount: number;
+  updatedAt: string | null;
+}
+
+export async function fetchAdminLiveTestPromo(
+  secret: string
+): Promise<AdminLiveTestPromoStatus> {
+  const response = await fetch(getApiUrl('/admin/live-test-promo'), {
+    credentials: 'same-origin',
+    headers: { 'X-Admin-Secret': secret, Accept: 'application/json' },
+  });
+  if (!response.ok) {
+    const failure = (await response.json().catch(() => ({}))) as { detail?: string };
+    throw new Error(failure.detail || 'Unable to load live test discount code.');
+  }
+  return response.json();
+}
+
+export async function updateAdminLiveTestPromo(
+  secret: string,
+  payload: {
+    action?: 'generate' | 'save' | 'disable';
+    code?: string;
+    targetCents?: number;
+    enabled?: boolean;
+    autoDisableAfterUse?: boolean;
+  }
+): Promise<AdminLiveTestPromoStatus> {
+  const response = await fetch(getApiUrl('/admin/live-test-promo'), {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Admin-Secret': secret,
+      Accept: 'application/json',
+    },
+    body: JSON.stringify(payload),
+  });
+  if (!response.ok) {
+    const failure = (await response.json().catch(() => ({}))) as { detail?: string };
+    throw new Error(failure.detail || 'Unable to update live test discount code.');
+  }
+  return response.json();
+}
+
 export async function fetchAdminArtworkBlob(
   secret: string,
   url: string,

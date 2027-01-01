@@ -55,3 +55,31 @@ test('packSummary spells out sheets and inches (no quote-mark sizes)', () => {
   );
   assert.ok(!quoteSheets('large', 4).packSummary.includes('"'));
 });
+
+test('quoteSheets applies fixed-total promo overrides across bundles and digital pack with $0.50 floor', () => {
+  const override = {
+    code: 'LIVE50-TEST',
+    kind: 'fixed_total' as const,
+    fixedTotalCents: 50,
+  };
+  const twoSheetWithDigital = quoteSheets('medium', 2, 'LIVE50-TEST', true, true, override);
+  assert.equal(twoSheetWithDigital.subtotalCents, 2499);
+  assert.equal(twoSheetWithDigital.digitalPackCents, 399);
+  assert.equal(twoSheetWithDigital.totalCents, 50);
+  assert.equal(twoSheetWithDigital.discountCents, 2499 + 399 - 50);
+
+  // Enforces Stripe 50-cent USD minimum even if a lower value is passed
+  const belowMin = quoteSheets('small', 1, 'LIVE50-TEST', false, false, {
+    code: 'LIVE50-TEST',
+    kind: 'fixed_total',
+    fixedTotalCents: 2,
+  });
+  assert.equal(belowMin.totalCents, 50);
+  assert.equal(belowMin.discountCents, 1699 - 50);
+
+  // Does not apply if promoCode does not match override code
+  const mismatched = quoteSheets('small', 1, 'OTHER', false, false, override);
+  assert.equal(mismatched.totalCents, 1699);
+  assert.equal(mismatched.discountCents, 0);
+});
+

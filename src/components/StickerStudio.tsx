@@ -20,12 +20,14 @@ import {
   getPromoDiscountRate,
   quoteSheets,
   type PetType,
+  type PromoOverride,
   type SheetCount,
   type StickerSizeId,
 } from '../utils/catalog';
 import {
   processImageWithProgress,
   submitLeadForPromo,
+  validatePromoCode,
   type GenerationProgress,
 } from '../services/api';
 import { mergeGenerationProgress, tickSmoothProgress } from '../utils/sseParser';
@@ -61,6 +63,7 @@ export interface StudioState {
   mixSizes: boolean;
   includeDigitalPack: boolean;
   promoCode: string;
+  promoOverride?: PromoOverride | null;
 }
 
 interface StickerStudioProps {
@@ -92,6 +95,7 @@ export const StickerStudio: React.FC<StickerStudioProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [promoInput, setPromoInput] = useState(studio.promoCode || '');
   const [promoFeedback, setPromoFeedback] = useState<string | null>(null);
+  const [isApplyingPromo, setIsApplyingPromo] = useState(false);
   const [promoSectionOpen, setPromoSectionOpen] = useState(() => Boolean(studio.promoCode));
   const [leadEmail, setLeadEmail] = useState('');
   const [isSendingLead, setIsSendingLead] = useState(false);
@@ -116,9 +120,16 @@ export const StickerStudio: React.FC<StickerStudioProps> = ({
     studio.sheets,
     studio.promoCode,
     studio.includeDigitalPack,
-    studio.mixSizes
+    studio.mixSizes,
+    studio.promoOverride || null
   );
-  const hasActivePromo = getPromoDiscountRate(studio.promoCode) > 0;
+  const hasActivePromo =
+    getPromoDiscountRate(studio.promoCode) > 0 ||
+    Boolean(
+      studio.promoOverride &&
+        studio.promoCode &&
+        studio.promoOverride.code.toUpperCase() === studio.promoCode.toUpperCase()
+    );
   const needsPhotoFirst = !hasGeneratedArtwork && !studio.originalPhoto;
 
   useEffect(() => {
@@ -291,19 +302,49 @@ export const StickerStudio: React.FC<StickerStudioProps> = ({
     }));
   };
 
-  const handleApplyPromo = (e: React.FormEvent) => {
+  const handleApplyPromo = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleaned = promoInput.trim().toUpperCase();
     if (!cleaned) {
-      setStudio((prev) => ({ ...prev, promoCode: '' }));
+      setStudio((prev) => ({ ...prev, promoCode: '', promoOverride: null }));
       setPromoFeedback(null);
       return;
     }
     if (getPromoDiscountRate(cleaned) > 0) {
-      setStudio((prev) => ({ ...prev, promoCode: cleaned }));
+      setStudio((prev) => ({ ...prev, promoCode: cleaned, promoOverride: null }));
       setPromoFeedback(`${cleaned} applied — 15% off sheets`);
-    } else {
+      return;
+    }
+
+    setIsApplyingPromo(true);
+    try {
+      const result = await validatePromoCode(cleaned);
+      if (result.valid && result.kind === 'fixed_total' && result.fixedTotalCents) {
+        const appliedCode = result.code || cleaned;
+        setStudio((prev) => ({
+          ...prev,
+          promoCode: appliedCode,
+          promoOverride: {
+            code: appliedCode,
+            kind: 'fixed_total',
+            fixedTotalCents: result.fixedTotalCents!,
+            label: result.label,
+          },
+        }));
+        setPromoFeedback(
+          `${appliedCode} applied — ${result.label || `$${(result.fixedTotalCents / 100).toFixed(2)} checkout total`}`
+        );
+      } else if (result.valid && result.kind === 'percent') {
+        const appliedCode = result.code || cleaned;
+        setStudio((prev) => ({ ...prev, promoCode: appliedCode, promoOverride: null }));
+        setPromoFeedback(`${appliedCode} applied — 15% off sheets`);
+      } else {
+        setPromoFeedback(result.detail || 'Code not recognized. Try SAVE15 for 15% off.');
+      }
+    } catch {
       setPromoFeedback('Code not recognized. Try SAVE15 for 15% off.');
+    } finally {
+      setIsApplyingPromo(false);
     }
   };
 
@@ -1170,9 +1211,10 @@ export const StickerStudio: React.FC<StickerStudioProps> = ({
                       </div>
                       <button
                         type="submit"
-                        className="px-4 py-2.5 text-xs font-bold text-stone-800 bg-stone-100 hover:bg-stone-200 rounded-xl transition-colors whitespace-nowrap min-h-[44px]"
+                        disabled={isApplyingPromo}
+                        className="px-4 py-2.5 text-xs font-bold text-stone-800 bg-stone-100 hover:bg-stone-200 disabled:opacity-60 rounded-xl transition-colors whitespace-nowrap min-h-[44px]"
                       >
-                        Apply
+                        {isApplyingPromo ? 'Checking...' : 'Apply'}
                       </button>
                     </form>
                     {promoFeedback && (

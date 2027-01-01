@@ -11,7 +11,7 @@
     "deploy": "gh-pages -d dist",
     "preview": "vite preview",
     "lint": "tsc --noEmit",
-    "test": "tsx --test src/server/conversionApi.test.ts src/server/adminSecurity.test.ts src/server/firebaseService.test.ts src/server/seoHtml.test.ts src/server/notifications.test.ts src/utils/tracking.test.ts src/utils/catalog.test.ts src/utils/orderPricing.test.ts src/utils/sseParser.test.ts src/utils/stickerPrompts.test.ts"
+    "test": "tsx --test src/server/conversionApi.test.ts src/server/adminSecurity.test.ts src/server/firebaseService.test.ts src/server/liveTestPromo.test.ts src/server/seoHtml.test.ts src/server/notifications.test.ts src/utils/tracking.test.ts src/utils/catalog.test.ts src/utils/orderPricing.test.ts src/utils/sseParser.test.ts src/utils/stickerPrompts.test.ts"
   },
   "dependencies": {
     "@google/genai": "^3.12.0",

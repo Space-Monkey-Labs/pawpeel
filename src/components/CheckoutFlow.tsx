@@ -39,6 +39,7 @@ import {
   createPaymentIntent,
   fetchPaymentConfig,
   submitPreviewOrder,
+  validatePromoCode,
   type OrderResult,
   type ShippingDetails,
 } from '../services/api';
@@ -95,7 +96,8 @@ const CheckoutFormInner: React.FC<CheckoutFormInnerProps> = ({
     studio.sheets,
     studio.promoCode,
     studio.includeDigitalPack,
-    studio.mixSizes
+    studio.mixSizes,
+    studio.promoOverride || null
   );
 
   const [shipping, setShipping] = useState<ShippingDetails>({
@@ -112,6 +114,8 @@ const CheckoutFormInner: React.FC<CheckoutFormInnerProps> = ({
   const [mobileSummaryOpen, setMobileSummaryOpen] = useState(false);
   const [promoInput, setPromoInput] = useState(studio.promoCode || '');
   const [promoError, setPromoError] = useState<string | null>(null);
+  const [promoSuccess, setPromoSuccess] = useState<string | null>(null);
+  const [isApplyingPromo, setIsApplyingPromo] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
   const [paymentError, setPaymentError] = useState<string | null>(null);
   const [expressReady, setExpressReady] = useState(false);
@@ -172,19 +176,53 @@ const CheckoutFormInner: React.FC<CheckoutFormInnerProps> = ({
     }));
   };
 
-  const handleApplyPromo = (e: React.FormEvent) => {
+  const handleApplyPromo = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleaned = promoInput.trim().toUpperCase();
     if (!cleaned) {
-      setStudio((prev) => ({ ...prev, promoCode: '' }));
+      setStudio((prev) => ({ ...prev, promoCode: '', promoOverride: null }));
       setPromoError(null);
+      setPromoSuccess(null);
       return;
     }
     if (getPromoDiscountRate(cleaned) > 0) {
-      setStudio((prev) => ({ ...prev, promoCode: cleaned }));
+      setStudio((prev) => ({ ...prev, promoCode: cleaned, promoOverride: null }));
       setPromoError(null);
-    } else {
+      setPromoSuccess(`${cleaned} applied — 15% off sheets`);
+      return;
+    }
+
+    setIsApplyingPromo(true);
+    setPromoError(null);
+    setPromoSuccess(null);
+    try {
+      const result = await validatePromoCode(cleaned);
+      if (result.valid && result.kind === 'fixed_total' && result.fixedTotalCents) {
+        const appliedCode = result.code || cleaned;
+        setStudio((prev) => ({
+          ...prev,
+          promoCode: appliedCode,
+          promoOverride: {
+            code: appliedCode,
+            kind: 'fixed_total',
+            fixedTotalCents: result.fixedTotalCents!,
+            label: result.label,
+          },
+        }));
+        setPromoSuccess(
+          `${appliedCode} applied — ${result.label || `$${(result.fixedTotalCents / 100).toFixed(2)} checkout total`}`
+        );
+      } else if (result.valid && result.kind === 'percent') {
+        const appliedCode = result.code || cleaned;
+        setStudio((prev) => ({ ...prev, promoCode: appliedCode, promoOverride: null }));
+        setPromoSuccess(`${appliedCode} applied — 15% off sheets`);
+      } else {
+        setPromoError(result.detail || 'Invalid promo code. Try SAVE15 for 15% off.');
+      }
+    } catch {
       setPromoError('Invalid promo code. Try SAVE15 for 15% off.');
+    } finally {
+      setIsApplyingPromo(false);
     }
   };
 
@@ -392,11 +430,13 @@ const CheckoutFormInner: React.FC<CheckoutFormInnerProps> = ({
           </div>
           <button
             type="submit"
-            className="px-4 py-2 text-xs font-bold text-stone-800 bg-stone-100 hover:bg-stone-200 rounded-xl transition-colors min-h-[44px] whitespace-nowrap"
+            disabled={isApplyingPromo}
+            className="px-4 py-2 text-xs font-bold text-stone-800 bg-stone-100 hover:bg-stone-200 disabled:opacity-60 rounded-xl transition-colors min-h-[44px] whitespace-nowrap"
           >
-            Apply
+            {isApplyingPromo ? 'Checking...' : 'Apply'}
           </button>
         </div>
+        {promoSuccess && <p className="text-xs font-medium text-emerald-700 mt-1.5">{promoSuccess}</p>}
         {promoError && <p className="text-xs text-red-600 mt-1.5">{promoError}</p>}
       </form>
 
@@ -1023,7 +1063,8 @@ export const CheckoutFlow: React.FC<CheckoutFlowProps> = ({
     studio.sheets,
     studio.promoCode,
     studio.includeDigitalPack,
-    studio.mixSizes
+    studio.mixSizes,
+    studio.promoOverride || null
   );
 
   useEffect(() => {
