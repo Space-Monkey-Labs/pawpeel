@@ -3,6 +3,41 @@ import { getPromoDiscountRate } from './catalog';
 const STORAGE_KEY = 'pawpeel_tracking';
 const DEFAULT_15_PROMO = 'SAVE15';
 const META_PIXEL_ID = '1314776403753236';
+const META_AD_UTM_SOURCES = new Set([
+  'facebook',
+  'fb',
+  'instagram',
+  'ig',
+  'meta',
+  'meta_ads',
+  'fb_ads',
+]);
+
+export function resolveAutoPromoCode(params: {
+  rawPromo?: string | null;
+  rawRef?: string | null;
+  utmSource?: string | null;
+}): string | null {
+  const formattedPromo = (params.rawPromo || '').trim().toUpperCase();
+  if (formattedPromo) {
+    if (formattedPromo === 'NONE' || formattedPromo === 'OFF' || formattedPromo === '0') {
+      return null;
+    }
+    if (formattedPromo === '15' || formattedPromo === '15%' || formattedPromo === '0.15') {
+      return DEFAULT_15_PROMO;
+    }
+    if (getPromoDiscountRate(formattedPromo) > 0) {
+      return formattedPromo;
+    }
+  }
+
+  const normalizedSource = (params.utmSource || '').trim().toLowerCase();
+  if ((params.rawRef || '').trim() || META_AD_UTM_SOURCES.has(normalizedSource)) {
+    return DEFAULT_15_PROMO;
+  }
+
+  return null;
+}
 
 export interface UtmData {
   utm_source?: string;
@@ -145,17 +180,11 @@ export function initUrlTracking(): InitTrackingResult {
       };
     }
 
-    let promoToApply: string | null = null;
-    if (rawPromo) {
-      const formatted = rawPromo.trim().toUpperCase();
-      if (formatted === '15' || formatted === '15%' || formatted === '0.15') {
-        promoToApply = DEFAULT_15_PROMO;
-      } else if (getPromoDiscountRate(formatted) > 0) {
-        promoToApply = formatted;
-      }
-    } else if (rawRef || utmSource?.toLowerCase() === 'instagram' || utmSource?.toLowerCase() === 'meta') {
-      promoToApply = DEFAULT_15_PROMO;
-    }
+    const promoToApply = resolveAutoPromoCode({
+      rawPromo,
+      rawRef,
+      utmSource,
+    });
 
     if (promoToApply && updated.appliedPromo !== promoToApply) {
       updated.appliedPromo = promoToApply;

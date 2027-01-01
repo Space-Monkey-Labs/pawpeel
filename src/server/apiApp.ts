@@ -33,6 +33,7 @@ import {
   type PersistedOrderRecord,
 } from './firebaseService.ts';
 import {
+  PAWPEEL_CONTACT_EMAIL,
   isResendConfigured,
   isTelegramConfigured,
   maskEmail,
@@ -40,6 +41,7 @@ import {
   sendOrderShippedEmail,
   sendPreviewRecoveryEmail,
   sendTelegramMessage,
+  sendTestNotificationEmail,
 } from './notifications.ts';
 import {
   extractClientIp,
@@ -1034,7 +1036,8 @@ export function createApiApp(): express.Express {
       params.set('amount', String(pricing.totalCents));
       params.set('currency', 'usd');
       params.set('automatic_payment_methods[enabled]', 'true');
-      params.set('receipt_email', shipping.email);
+      // Intentionally omit Stripe's receipt_email so Stripe does not auto-email a generic LLC receipt
+      // exposing personal support contact details; PawPeel sends branded receipts via Resend instead.
       params.set('description', `PawPeel ${styleId} vinyl stickers (${pricing.totalSheets} sheets)`);
 
       // Store full fulfillment metadata (matching backend/main.py schema for both /api/order & webhook)
@@ -1671,6 +1674,44 @@ export function createApiApp(): express.Express {
       return;
     }
     res.json({ ok: true, delivery: 'Telegram Bot API' });
+  });
+
+  app.post('/api/admin/test-email', async (req, res) => {
+    if (!(await requireAdmin(req, res))) return;
+    if (!isResendConfigured()) {
+      res.status(503).json({
+        detail:
+          'Resend email is not configured yet. Add RESEND_API_KEY in Settings > Secrets.',
+      });
+      return;
+    }
+
+    const recipient = String(req.body?.email || '').trim().toLowerCase().slice(0, 200);
+    if (!recipient || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient)) {
+      res.status(400).json({ detail: 'Enter a valid email address for the test email.' });
+      return;
+    }
+
+    const rawTemplate = String(req.body?.template || 'order-confirmation').trim().toLowerCase();
+    const template = rawTemplate === 'order-shipped' ? 'order-shipped' : 'order-confirmation';
+
+    const result = await sendTestNotificationEmail({
+      to: recipient,
+      template,
+    });
+    if (!result.ok) {
+      res.status(502).json({
+        detail: result.error || 'Test email delivery failed via Resend.',
+      });
+      return;
+    }
+
+    res.json({
+      ok: true,
+      delivery: 'Resend',
+      from: PAWPEEL_CONTACT_EMAIL,
+      template,
+    });
   });
 
   app.get('/api/admin/live-test-promo', async (req, res) => {

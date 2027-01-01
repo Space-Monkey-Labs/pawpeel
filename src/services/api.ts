@@ -594,6 +594,27 @@ export async function sendTestTelegramNotification(
   return response.json();
 }
 
+export async function sendTestEmailNotification(
+  secret: string,
+  email: string,
+  template: 'order-confirmation' | 'order-shipped' = 'order-confirmation'
+): Promise<{ ok: boolean; delivery: string; from: string; template: string }> {
+  const response = await fetch(getApiUrl('/admin/test-email'), {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Admin-Secret': secret,
+    },
+    body: JSON.stringify({ email, template }),
+  });
+  if (!response.ok) {
+    const failure = await response.json().catch(() => ({}));
+    throw new Error(failure.detail || 'Test email delivery failed.');
+  }
+  return response.json();
+}
+
 export interface PromoValidationResult {
   valid: boolean;
   code?: string;

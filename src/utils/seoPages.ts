@@ -47,6 +47,7 @@ export interface MarketingPageConfig {
 }
 
 export const SITE_ORIGIN = 'https://pawpeel.com';
+export const DEFAULT_OG_IMAGE = `${SITE_ORIGIN}/images/og-pawpeel-showcase.jpg`;
 
 export const MARKETING_PAGES: Record<LandingSlug, MarketingPageConfig> = {
   'custom-dog-stickers': {
@@ -395,7 +396,7 @@ export const MARKETING_PAGES: Record<LandingSlug, MarketingPageConfig> = {
           'Our Pet Lover 2-sheet pack ($24.99 · 29 stickers) and Gift & Share 4-sheet pack ($36.99 · 58 stickers) are the most popular gifts because they include both 3" bottle stickers and 2" mini stickers.',
       },
     ],
-    ogImage: `${SITE_ORIGIN}/images/styles/toon-preview.png`,
+    ogImage: `${SITE_ORIGIN}/images/styles/cartoon-preview.png`,
   },
 };
 
@@ -417,7 +418,7 @@ export const CORE_SEO_PAGES: Record<CorePageRoute, CoreSeoMeta> = {
     title: 'PawPeel — Custom Pet Vinyl Stickers from Your Photos',
     description:
       'Turn your pet’s best photo into waterproof, dishwasher-safe vinyl stickers. Preview your custom pet sticker free in seconds. Sheets from $16.99 with free U.S. shipping.',
-    ogImage: `${SITE_ORIGIN}/images/logo.png`,
+    ogImage: DEFAULT_OG_IMAGE,
   },
   studio: {
     route: 'studio',

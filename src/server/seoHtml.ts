@@ -1,5 +1,6 @@
 import {
   CORE_SEO_PAGES,
+  DEFAULT_OG_IMAGE,
   SITE_ORIGIN,
   resolvePathOrHash,
   type MarketingPageConfig,
@@ -155,7 +156,7 @@ export function resolveSeoMetadata(requestPath: string): RouteSeoDocument {
   const coreMeta = CORE_SEO_PAGES[resolved.page] || CORE_SEO_PAGES.home;
   const canonicalUrl =
     coreMeta.path === '/' ? `${SITE_ORIGIN}/` : `${SITE_ORIGIN}${coreMeta.path}`;
-  const ogImage = coreMeta.ogImage || `${SITE_ORIGIN}/images/logo.png`;
+  const ogImage = coreMeta.ogImage || DEFAULT_OG_IMAGE;
 
   if (coreMeta.noindex) {
     return {
@@ -232,6 +233,14 @@ export function injectSeoHead(html: string, requestPath: string): string {
     `<meta name="twitter:description" content="${descAttr}" />`
   );
 
+  const hasTwitterImage = /<meta\s+name="twitter:image"[\s\S]*?\/>/i.test(out);
+  if (hasTwitterImage) {
+    out = out.replace(
+      /<meta\s+name="twitter:image"[\s\S]*?\/>/i,
+      `<meta name="twitter:image" content="${imageAttr}" />`
+    );
+  }
+
   const jsonLdTag = seo.jsonLd
     ? `<script type="application/ld+json">${safeJsonLdStringify(seo.jsonLd)}</script>`
     : '';
@@ -240,10 +249,18 @@ export function injectSeoHead(html: string, requestPath: string): string {
     jsonLdTag
   );
 
+  const metaDomainVerification = (process.env.META_DOMAIN_VERIFICATION || '').trim();
+  const safeMetaVerification = /^[A-Za-z0-9_-]{8,128}$/.test(metaDomainVerification)
+    ? metaDomainVerification
+    : '';
+
   const extraHeadTags = [
     `<link rel="canonical" href="${canonicalAttr}" />`,
     `<meta name="robots" content="${robotsValue}" />`,
-    `<meta name="twitter:image" content="${imageAttr}" />`,
+    ...(!hasTwitterImage ? [`<meta name="twitter:image" content="${imageAttr}" />`] : []),
+    ...(safeMetaVerification
+      ? [`<meta name="facebook-domain-verification" content="${escapeHtmlAttr(safeMetaVerification)}" />`]
+      : []),
   ].join('\n    ');
 
   out = out.replace('</head>', `    ${extraHeadTags}\n  </head>`);

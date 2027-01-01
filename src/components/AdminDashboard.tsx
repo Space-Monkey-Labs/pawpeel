@@ -10,6 +10,7 @@ import {
   Download,
   Loader2,
   Lock,
+  Mail,
   Printer,
   RefreshCw,
   Tag,
@@ -24,6 +25,7 @@ import {
   fetchAdminAuthStatus,
   fetchAdminIntegrations,
   fetchAdminLiveTestPromo,
+  sendTestEmailNotification,
   sendTestTelegramNotification,
   updateAdminLiveTestPromo,
   type AdminLiveTestPromoStatus,
@@ -93,6 +95,11 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBack }) => {
   const [isSavingPromo, setIsSavingPromo] = useState(false);
   const [copiedTestCode, setCopiedTestCode] = useState(false);
   const [isSendingTest, setIsSendingTest] = useState(false);
+  const [testEmailAddress, setTestEmailAddress] = useState('');
+  const [testEmailTemplate, setTestEmailTemplate] = useState<'order-confirmation' | 'order-shipped'>(
+    'order-confirmation'
+  );
+  const [isSendingTestEmail, setIsSendingTestEmail] = useState(false);
   const [testNotice, setTestNotice] = useState<string | null>(null);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [printingId, setPrintingId] = useState<string | null>(null);
@@ -208,6 +215,28 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBack }) => {
       setActionError(err instanceof Error ? err.message : 'Telegram test failed.');
     } finally {
       setIsSendingTest(false);
+    }
+  };
+
+  const handleTestEmail = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleaned = testEmailAddress.trim();
+    if (!cleaned) {
+      setActionError('Enter a recipient email address to send a test email.');
+      return;
+    }
+    setIsSendingTestEmail(true);
+    setTestNotice(null);
+    setActionError(null);
+    try {
+      const res = await sendTestEmailNotification(secret, cleaned, testEmailTemplate);
+      setTestNotice(
+        `Test ${res.template === 'order-shipped' ? 'shipping' : 'order receipt'} email sent to ${cleaned} from ${res.from}.`
+      );
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Test email delivery failed.');
+    } finally {
+      setIsSendingTestEmail(false);
     }
   };
 
@@ -561,6 +590,68 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({ onBack }) => {
               </div>
             </div>
           )}
+
+          {/* Branded Customer Email Test (Resend) */}
+          <section className="bg-white border border-stone-200 rounded-2xl p-5 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div className="flex items-start gap-3">
+                <div className="w-9 h-9 rounded-xl bg-[#FFFBE6] border border-stone-300 text-[#1F1815] flex items-center justify-center shrink-0">
+                  <Mail className="w-4 h-4" />
+                </div>
+                <div>
+                  <h2 className="font-display text-base font-bold text-stone-900">
+                    Test PawPeel customer email
+                  </h2>
+                  <p className="text-xs text-stone-600 mt-0.5 leading-relaxed">
+                    Sends a PawPeel-branded receipt or shipping email from{' '}
+                    <code className="font-mono text-stone-900">official@updates.pawpeel.com</code>{' '}
+                    (Stripe auto-receipts are disabled on checkout so personal LLC contact info is
+                    not exposed).
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <form
+              onSubmit={(e) => void handleTestEmail(e)}
+              className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5"
+            >
+              <input
+                type="email"
+                required
+                value={testEmailAddress}
+                onChange={(e) => setTestEmailAddress(e.target.value)}
+                placeholder="Recipient email (e.g. you@example.com)"
+                aria-label="Test email recipient address"
+                className="flex-1 px-3.5 py-2 text-sm bg-[#FAFAF8] border border-stone-300 rounded-xl focus:outline-none focus:border-[#1F1815] min-h-[40px]"
+              />
+              <select
+                value={testEmailTemplate}
+                onChange={(e) =>
+                  setTestEmailTemplate(
+                    e.target.value === 'order-shipped' ? 'order-shipped' : 'order-confirmation'
+                  )
+                }
+                aria-label="Test email template"
+                className="px-3 py-2 text-xs font-semibold bg-[#FAFAF8] border border-stone-300 rounded-xl focus:outline-none focus:border-[#1F1815] min-h-[40px]"
+              >
+                <option value="order-confirmation">Order Receipt &amp; Confirmation</option>
+                <option value="order-shipped">Order Shipped</option>
+              </select>
+              <button
+                type="submit"
+                disabled={isSendingTestEmail || !health.resendConfigured}
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-[#18181B] hover:bg-stone-800 disabled:opacity-50 rounded-xl transition-colors min-h-[40px] whitespace-nowrap"
+              >
+                {isSendingTestEmail ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Mail className="w-3.5 h-3.5" />
+                )}
+                Send test email
+              </button>
+            </form>
+          </section>
         </div>
       )}
 
